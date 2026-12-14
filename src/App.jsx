@@ -55,23 +55,19 @@ function calculateSettlements(expenses, participants) {
     }
     paidMap[payer] += amt;
 
-    const splitList =
-      Array.isArray(exp.split_with) && exp.split_with.length > 0
-        ? exp.split_with
-        : participants;
+    const rawSplit = Array.isArray(exp.split_with) && exp.split_with.length > 0
+      ? exp.split_with
+      : participants;
+    const validSplit = rawSplit.filter((person) => participants.includes(person));
+    const splitList = validSplit.length > 0 ? validSplit : participants;
 
     const share = amt / splitList.length;
     splitList.forEach((person) => {
-      if (!(person in owedMap)) {
-        owedMap[person] = 0;
-        paidMap[person] = paidMap[person] || 0;
-      }
-      owedMap[person] += share;
+      owedMap[person] = (owedMap[person] || 0) + share;
     });
   });
 
-  const allPeople = Array.from(new Set([...Object.keys(paidMap), ...Object.keys(owedMap)]));
-  const balances = allPeople.map((person) => {
+  const balances = participants.map((person) => {
     const paid = paidMap[person] || 0;
     const owed = owedMap[person] || 0;
     const net = Number((paid - owed).toFixed(2));
@@ -308,20 +304,27 @@ export default function App() {
     return members.filter((m) => m.status === 'approved' || m.role === 'admin');
   }, [members]);
 
+  // Solo los miembros aprobados reales del grupo (nunca inventa 'Yo')
   const participantNames = useMemo(() => {
-    const names = approvedMembers.map((m) => m.display_name || m.email);
+    const names = approvedMembers
+      .map((m) => (m.display_name || m.email || '').trim())
+      .filter(Boolean);
+    const unique = Array.from(new Set(names));
+    if (unique.length > 0) return unique;
     if (profile) {
-      const myName = profile.display_name || profile.email;
-      if (!names.includes(myName)) names.unshift(myName);
+      return [(profile.display_name || profile.email).trim()];
     }
-    return names.length ? names : ['Yo'];
+    return [];
   }, [approvedMembers, profile]);
 
   useEffect(() => {
-    if (participantNames.length && splitSelected.length === 0) {
-      setSplitSelected(participantNames);
-    }
-  }, [participantNames, splitSelected.length]);
+    if (!participantNames.length) return;
+    setSplitSelected((prev) => {
+      const filtered = prev.filter((p) => participantNames.includes(p));
+      return filtered.length > 0 ? filtered : participantNames;
+    });
+    setPaidBy((prev) => (prev && participantNames.includes(prev) ? prev : participantNames[0]));
+  }, [participantNames]);
 
   useEffect(() => {
     if (profile && profile.trip_budget !== undefined && profile.trip_budget !== null) {
@@ -372,7 +375,6 @@ export default function App() {
         return;
       }
       setProfile(inserted);
-      setPaidBy(inserted.display_name || inserted.email);
       return;
     }
 
@@ -384,12 +386,10 @@ export default function App() {
         .select()
         .single();
       setProfile(updated || existing);
-      setPaidBy((updated || existing).display_name || existing.email);
       return;
     }
 
     setProfile(existing);
-    setPaidBy(existing.display_name || existing.email);
   }
 
   async function loadWorkspaceData() {
@@ -674,6 +674,7 @@ export default function App() {
     if (!concept.trim() || Number.isNaN(numericAmount)) return;
 
     const finalSplit = splitSelected.length ? splitSelected : participantNames;
+    const payerName = paidBy && participantNames.includes(paidBy) ? paidBy : participantNames[0];
 
     const { data, error } = await supabase
       .from('expenses')
@@ -682,7 +683,7 @@ export default function App() {
         category,
         amount: numericAmount,
         currency: 'EUR',
-        paid_by: paidBy.trim() || profile?.display_name || participantNames[0],
+        paid_by: payerName,
         split_with: finalSplit,
         paid: false,
       }])
@@ -955,9 +956,8 @@ export default function App() {
     [expenses, participantNames]
   );
 
-  // Parte de gastos grupales que le corresponde al usuario actual
   const myGroupShare = useMemo(() => {
-    const myName = profile?.display_name || profile?.email;
+    const myName = (profile?.display_name || profile?.email || '').trim();
     if (!myName) return 0;
     const found = settlements.balances.find((b) => b.person === myName);
     return found ? found.owed : 0;
@@ -1651,10 +1651,11 @@ export default function App() {
 
             <div className="space-y-2.5">
               {expenses.map((exp) => {
-                const splitList =
-                  Array.isArray(exp.split_with) && exp.split_with.length > 0
-                    ? exp.split_with
-                    : participantNames;
+                const rawSplit = Array.isArray(exp.split_with) && exp.split_with.length > 0
+                  ? exp.split_with
+                  : participantNames;
+                const splitList = rawSplit.filter((p) => participantNames.includes(p));
+                const displaySplit = splitList.length > 0 ? splitList : participantNames;
                 return (
                   <div
                     key={exp.id}
@@ -1672,7 +1673,7 @@ export default function App() {
                           {exp.concept}
                         </span>
                         <span className="ml-2 text-xs text-stone-500">
-                          · {exp.category} · Pagó: <strong>{exp.paid_by}</strong> · Entre: {splitList.join(', ')}
+                          · {exp.category} · Pagó: <strong>{exp.paid_by}</strong> · Entre: {displaySplit.join(', ')}
                         </span>
                       </div>
                     </label>
@@ -1694,7 +1695,6 @@ export default function App() {
           </section>
         ) : activeTab === 'personal' ? (
           <section className="space-y-6">
-            {/* Barra de progreso del presupuesto personal del viaje */}
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
