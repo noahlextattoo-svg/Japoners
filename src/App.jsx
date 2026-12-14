@@ -493,6 +493,8 @@ export default function App() {
   const [docNotes, setDocNotes] = useState('');
   const [docShared, setDocShared] = useState(true);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [editingDocId, setEditingDocId] = useState(null);
+  const [editDocForm, setEditDocForm] = useState({});
   const [checkTitle, setCheckTitle] = useState('');
   const [checkNotes, setCheckNotes] = useState('');
 
@@ -1166,7 +1168,7 @@ export default function App() {
     setPacking((prev) => prev.filter((row) => row.id !== id));
   }
 
-  // Documentos con subida real de archivo + checklist
+  // Documentos con subida real de archivo, edición, borrado + checklist
   async function addDocument(e) {
     e.preventDefault();
     if (!docTitle.trim() || !session?.user) return;
@@ -1223,13 +1225,52 @@ export default function App() {
     setDocNotes('');
   }
 
+  function startEditingDoc(doc) {
+    setEditingDocId(doc.id);
+    setEditDocForm({
+      title: doc.title || '',
+      doc_type: doc.doc_type || 'Billete',
+      file_url: doc.file_url || '',
+      notes: doc.notes || '',
+      is_shared: Boolean(doc.is_shared),
+    });
+  }
+
+  async function saveEditedDoc(id) {
+    if (!editDocForm.title.trim()) return;
+    setErrorMsg('');
+
+    const { data, error } = await supabase
+      .from('trip_documents')
+      .update({
+        title: editDocForm.title.trim(),
+        doc_type: editDocForm.doc_type,
+        file_url: editDocForm.file_url.trim() || null,
+        notes: editDocForm.notes.trim() || null,
+        is_shared: Boolean(editDocForm.is_shared),
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setDocuments((prev) => prev.map((row) => (row.id === id ? data : row)));
+    setEditingDocId(null);
+  }
+
   async function deleteDocument(id) {
+    setErrorMsg('');
     const { error } = await supabase.from('trip_documents').delete().eq('id', id);
     if (error) {
       setErrorMsg(error.message);
       return;
     }
     setDocuments((prev) => prev.filter((row) => row.id !== id));
+    if (editingDocId === id) setEditingDocId(null);
   }
 
   async function addChecklistItem(e) {
@@ -1254,6 +1295,18 @@ export default function App() {
     setChecklist((prev) => [...prev, data]);
     setCheckTitle('');
     setCheckNotes('');
+  }
+
+  async function deleteChecklistItem(id) {
+    setErrorMsg('');
+    await supabase.from('document_checklist_status').delete().eq('checklist_id', id);
+    const { error } = await supabase.from('document_checklist').delete().eq('id', id);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setChecklist((prev) => prev.filter((row) => row.id !== id));
+    setChecklistStatuses((prev) => prev.filter((st) => st.checklist_id !== id));
   }
 
   async function toggleMyChecklistItem(checklistId) {
@@ -1315,15 +1368,14 @@ export default function App() {
 
   const myName = (profile?.display_name || profile?.email || '').trim();
 
+  // Parte proporcional que te toca consumir en los gastos comunes
   const myGroupShare = useMemo(() => {
     if (!myName) return 0;
     const found = rawExpenseStats.balances.find((b) => b.person === myName);
     return found ? found.owed : 0;
   }, [rawExpenseStats, myName]);
 
-  // Efecto de reembolsos en tu saldo disponible ("Me queda"):
-  // Si alguien te paga (to_person === myName), recibes ese dinero de vuelta (+amt).
-  // Si tú pagas a alguien (from_person === myName), sale ese dinero de tu bolsillo (-amt).
+  // Solo el importe de la liquidación: si cobras (to_person === myName) suma (+amt); si pagas (from_person === myName) resta (-amt).
   const myNetReimbursementEffect = useMemo(() => {
     if (!myName) return 0;
     let cashReceivedOrSent = 0;
@@ -1362,8 +1414,8 @@ export default function App() {
 
   const visibleDocuments = useMemo(() => {
     if (!session?.user) return [];
-    return documents.filter((d) => d.is_shared || d.user_id === session.user.id);
-  }, [documents, session]);
+    return documents.filter((d) => d.is_shared || d.user_id === session.user.id || isAdmin);
+  }, [documents, session, isAdmin]);
 
   const navItems = useMemo(() => {
     const items = [
@@ -2150,7 +2202,7 @@ export default function App() {
                 <div>
                   <h2 className="text-lg font-bold text-stone-900">Mi presupuesto de viaje (privado)</h2>
                   <p className="text-sm text-stone-500">
-                    Suma tus compras individuales y tu parte de los gastos grupales, y ajusta reembolsos recibidos o enviados.
+                    Suma tus compras individuales y tu parte proporcional de los gastos grupales, y ajusta reembolsos recibidos o enviados.
                   </p>
                 </div>
 
@@ -2393,20 +2445,29 @@ export default function App() {
                       key={ch.id}
                       className="border border-stone-200 rounded-2xl p-4 space-y-2"
                     >
-                      <label className="flex items-start gap-2.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(myStatus?.checked)}
-                          onChange={() => toggleMyChecklistItem(ch.id)}
-                          className="mt-1 h-4 w-4 accent-emerald-600"
-                        />
-                        <div>
-                          <p className={`font-semibold text-sm ${myStatus?.checked ? 'line-through text-stone-400' : 'text-stone-900'}`}>
-                            {ch.title}
-                          </p>
-                          {ch.notes && <p className="text-xs text-stone-500">{ch.notes}</p>}
-                        </div>
-                      </label>
+                      <div className="flex items-start justify-between gap-2">
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(myStatus?.checked)}
+                            onChange={() => toggleMyChecklistItem(ch.id)}
+                            className="mt-1 h-4 w-4 accent-emerald-600"
+                          />
+                          <div>
+                            <p className={`font-semibold text-sm ${myStatus?.checked ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                              {ch.title}
+                            </p>
+                            {ch.notes && <p className="text-xs text-stone-500">{ch.notes}</p>}
+                          </div>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => deleteChecklistItem(ch.id)}
+                          className="text-xs text-rose-600 hover:underline shrink-0"
+                        >
+                          Borrar
+                        </button>
+                      </div>
                       <p className="text-[11px] text-stone-500 pl-6">
                         Lo tienen listo:{' '}
                         <strong className="text-emerald-700">
@@ -2497,47 +2558,128 @@ export default function App() {
               </form>
 
               <div className="space-y-2.5">
-                {visibleDocuments.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="border border-stone-200 rounded-2xl p-4 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                        {doc.doc_type} · {doc.is_shared ? 'Grupo' : 'Privado'}
-                      </span>
-                      <span className="text-[11px] text-stone-400">Por {doc.author_name || 'Miembro'}</span>
-                    </div>
+                {visibleDocuments.map((doc) => {
+                  const isEditingThisDoc = editingDocId === doc.id;
+                  const canManageDoc = doc.user_id === session.user.id || isAdmin;
 
-                    <p className="font-semibold text-sm text-stone-900">{doc.title}</p>
-                    {doc.notes && <p className="text-xs text-stone-600">{doc.notes}</p>}
-
-                    <div className="flex items-center justify-between pt-1">
-                      {doc.file_url ? (
-                        <a
-                          href={doc.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-medium text-rose-700 hover:underline"
-                        >
-                          Ver / descargar archivo ↗
-                        </a>
+                  return (
+                    <div
+                      key={doc.id}
+                      className="border border-stone-200 rounded-2xl p-4 space-y-2"
+                    >
+                      {isEditingThisDoc ? (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <input
+                              type="text"
+                              value={editDocForm.title}
+                              onChange={(e) => setEditDocForm({ ...editDocForm, title: e.target.value })}
+                              placeholder="Título"
+                              className="sm:col-span-2 rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                            />
+                            <select
+                              value={editDocForm.doc_type}
+                              onChange={(e) => setEditDocForm({ ...editDocForm, doc_type: e.target.value })}
+                              className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                            >
+                              <option value="Billete">Billete</option>
+                              <option value="Reserva">Reserva</option>
+                              <option value="Seguro">Seguro</option>
+                              <option value="Comentario">Comentario</option>
+                            </select>
+                          </div>
+                          <input
+                            type="text"
+                            value={editDocForm.file_url}
+                            onChange={(e) => setEditDocForm({ ...editDocForm, file_url: e.target.value })}
+                            placeholder="Enlace de archivo (https://...)"
+                            className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                          />
+                          <input
+                            type="text"
+                            value={editDocForm.notes}
+                            onChange={(e) => setEditDocForm({ ...editDocForm, notes: e.target.value })}
+                            placeholder="Comentario o detalle"
+                            className="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm"
+                          />
+                          <div className="flex items-center justify-between pt-1">
+                            <label className="inline-flex items-center gap-2 text-xs text-stone-600 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(editDocForm.is_shared)}
+                                onChange={(e) => setEditDocForm({ ...editDocForm, is_shared: e.target.checked })}
+                                className="h-4 w-4 accent-rose-700"
+                              />
+                              Compartir con el grupo
+                            </label>
+                            <div className="flex items-center gap-3 text-xs">
+                              <button
+                                type="button"
+                                onClick={() => saveEditedDoc(doc.id)}
+                                className="font-semibold text-emerald-700 hover:underline"
+                              >
+                                Guardar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingDocId(null)}
+                                className="text-stone-500 hover:underline"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       ) : (
-                        <span />
-                      )}
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                              {doc.doc_type} · {doc.is_shared ? 'Grupo' : 'Privado'}
+                            </span>
+                            <span className="text-[11px] text-stone-400">Por {doc.author_name || 'Miembro'}</span>
+                          </div>
 
-                      {doc.user_id === session.user.id && (
-                        <button
-                          type="button"
-                          onClick={() => deleteDocument(doc.id)}
-                          className="text-xs text-rose-600 hover:underline"
-                        >
-                          Borrar
-                        </button>
+                          <p className="font-semibold text-sm text-stone-900">{doc.title}</p>
+                          {doc.notes && <p className="text-xs text-stone-600">{doc.notes}</p>}
+
+                          <div className="flex items-center justify-between pt-1">
+                            {doc.file_url ? (
+                              <a
+                                href={doc.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-xs font-medium text-rose-700 hover:underline"
+                              >
+                                Ver / descargar archivo ↗
+                              </a>
+                            ) : (
+                              <span />
+                            )}
+
+                            {canManageDoc && (
+                              <div className="flex items-center gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => startEditingDoc(doc)}
+                                  className="text-xs font-medium text-stone-700 hover:underline"
+                                >
+                                  Editar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteDocument(doc.id)}
+                                  className="text-xs text-rose-600 hover:underline"
+                                >
+                                  Borrar
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </section>
