@@ -2207,6 +2207,12 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
                 </div>
               </div>
 
+                          {selectedCurrency !== 'EUR' && previewCommonEur !== null && (
+              <p className="text-xs text-rose-700 font-medium">
+                Equivale a {previewCommonEur.toFixed(2)} € (1 € = {ratePerEur} {selectedCurrency})
+              </p>
+            )}
+              
               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-stone-500">Se divide entre:</span>
