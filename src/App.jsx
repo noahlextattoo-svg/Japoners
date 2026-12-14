@@ -530,13 +530,36 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     return () => clearInterval(timer);
   }, []);
 
-  const diffBadgeText = useMemo(() => {
+ const diffBadgeText = useMemo(() => {
     const homeOffset = getZoneOffsetMinutes(nowTick, homeTz);
     const destOffset = getZoneOffsetMinutes(nowTick, destTz);
     const diffHours = (destOffset - homeOffset) / 60;
     if (diffHours === 0) return '0h';
     return `${diffHours > 0 ? '+' : ''}${diffHours}h`;
   }, [nowTick, homeTz, destTz]);
+
+  function handleCurrencyChange(nextCode) {
+    setSelectedCurrency(nextCode);
+    const meta = getCurrencyMeta(nextCode);
+    setRatePerEur(String(meta.defaultPerEur));
+  }
+
+  const activeCurrencyMeta = useMemo(
+    () => getCurrencyMeta(selectedCurrency),
+    [selectedCurrency]
+  );
+
+  const previewCommonEur = useMemo(() => {
+    if (!amount.trim()) return null;
+    const eur = convertToEur(amount, selectedCurrency, ratePerEur);
+    return Number.isNaN(eur) ? null : eur;
+  }, [amount, selectedCurrency, ratePerEur]);
+
+  const previewPersonalEur = useMemo(() => {
+    if (!pAmount.trim()) return null;
+    const eur = convertToEur(pAmount, selectedCurrency, ratePerEur);
+    return Number.isNaN(eur) ? null : eur;
+  }, [pAmount, selectedCurrency, ratePerEur]);
 
   const isAdmin = useMemo(() => {
     if (!profile) return false;
