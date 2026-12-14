@@ -278,9 +278,11 @@ export default function App() {
   // Documentos y checklist
   const [docTitle, setDocTitle] = useState('');
   const [docType, setDocType] = useState('Billete');
+  const [docFile, setDocFile] = useState(null);
   const [docUrl, setDocUrl] = useState('');
   const [docNotes, setDocNotes] = useState('');
   const [docShared, setDocShared] = useState(true);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
   const [checkTitle, setCheckTitle] = useState('');
   const [checkNotes, setCheckNotes] = useState('');
 
@@ -775,10 +777,33 @@ export default function App() {
     setPacking((prev) => prev.filter((row) => row.id !== id));
   }
 
-  // Documentos y checklist
+  // Documentos con subida real de archivo + checklist
   async function addDocument(e) {
     e.preventDefault();
     if (!docTitle.trim() || !session?.user) return;
+
+    setUploadingDoc(true);
+    setErrorMsg('');
+
+    let finalUrl = docUrl.trim() || null;
+
+    if (docFile) {
+      const safeName = docFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const filePath = `${session.user.id}/${Date.now()}_${safeName}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from('trip-docs')
+        .upload(filePath, docFile, { upsert: false });
+
+      if (uploadErr) {
+        setErrorMsg(`Error al subir el archivo: ${uploadErr.message}`);
+        setUploadingDoc(false);
+        return;
+      }
+
+      const { data: publicData } = supabase.storage.from('trip-docs').getPublicUrl(filePath);
+      finalUrl = publicData?.publicUrl || null;
+    }
 
     const author = profile?.display_name || session.user.email;
     const { data, error } = await supabase
@@ -788,12 +813,14 @@ export default function App() {
         author_name: author,
         title: docTitle.trim(),
         doc_type: docType,
-        file_url: docUrl.trim() || null,
+        file_url: finalUrl,
         notes: docNotes.trim() || null,
         is_shared: docShared,
       }])
       .select()
       .single();
+
+    setUploadingDoc(false);
 
     if (error) {
       setErrorMsg(error.message);
@@ -802,6 +829,7 @@ export default function App() {
 
     setDocuments((prev) => [data, ...prev]);
     setDocTitle('');
+    setDocFile(null);
     setDocUrl('');
     setDocNotes('');
   }
@@ -1426,7 +1454,6 @@ export default function App() {
           </section>
         ) : activeTab === 'expenses' ? (
           <section className="space-y-6">
-            {/* Balance: quién ha gastado qué y quién tiene que darle qué a quién */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-3">
                 <h3 className="text-base font-bold text-stone-900">Quién ha pagado y balance de cada uno</h3>
@@ -1482,7 +1509,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Formulario de nuevo gasto común */}
             <form
               onSubmit={addExpense}
               className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4"
@@ -1608,7 +1634,6 @@ export default function App() {
             </div>
           </section>
         ) : activeTab === 'personal' ? (
-          // Gastos individuales privados: solo los ve el usuario actual
           <section className="space-y-6">
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4">
               <div>
@@ -1687,7 +1712,6 @@ export default function App() {
             </div>
           </section>
         ) : activeTab === 'packing' ? (
-          // Maleta individual privada
           <section className="space-y-6">
             <form
               onSubmit={addPackingItem}
@@ -1752,14 +1776,13 @@ export default function App() {
             </div>
           </section>
         ) : activeTab === 'docs' ? (
-          // Documentos (billetes, reservas, comentarios) + checklist individual por persona
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Columna 1: Checklist de documentos necesarios (cada persona marca el suyo) */}
+            {/* Checklist de documentos necesarios */}
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
               <div>
                 <h2 className="text-lg font-bold text-stone-900">Documentos que hacen falta</h2>
                 <p className="text-sm text-stone-500">
-                  Proponed qué documentos hacen falta y cada persona marca cuando ya lo tiene listo.
+                  Comentad qué documentos hacen falta y cada persona marca cuando ya lo tiene listo.
                 </p>
               </div>
 
@@ -1776,7 +1799,7 @@ export default function App() {
                     type="text"
                     value={checkNotes}
                     onChange={(e) => setCheckNotes(e.target.value)}
-                    placeholder="Comentario o detalle (opcional)..."
+                    placeholder="Comentario o detalle..."
                     className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                   <button
@@ -1805,22 +1828,20 @@ export default function App() {
                       key={ch.id}
                       className="border border-stone-200 rounded-2xl p-4 space-y-2"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <label className="flex items-start gap-2.5 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(myStatus?.checked)}
-                            onChange={() => toggleMyChecklistItem(ch.id)}
-                            className="mt-1 h-4 w-4 accent-emerald-600"
-                          />
-                          <div>
-                            <p className={`font-semibold text-sm ${myStatus?.checked ? 'line-through text-stone-400' : 'text-stone-900'}`}>
-                              {ch.title}
-                            </p>
-                            {ch.notes && <p className="text-xs text-stone-500">{ch.notes}</p>}
-                          </div>
-                        </label>
-                      </div>
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(myStatus?.checked)}
+                          onChange={() => toggleMyChecklistItem(ch.id)}
+                          className="mt-1 h-4 w-4 accent-emerald-600"
+                        />
+                        <div>
+                          <p className={`font-semibold text-sm ${myStatus?.checked ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                            {ch.title}
+                          </p>
+                          {ch.notes && <p className="text-xs text-stone-500">{ch.notes}</p>}
+                        </div>
+                      </label>
                       <p className="text-[11px] text-stone-500 pl-6">
                         Lo tienen listo:{' '}
                         <strong className="text-emerald-700">
@@ -1833,12 +1854,12 @@ export default function App() {
               </div>
             </div>
 
-            {/* Columna 2: Billetes, reservas y notas/comentarios de documentos */}
+            {/* Subir archivos de billetes/reservas + comentarios */}
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
               <div>
-                <h2 className="text-lg font-bold text-stone-900">Billetes, reservas y comentarios</h2>
+                <h2 className="text-lg font-bold text-stone-900">Subir billetes, reservas y comentarios</h2>
                 <p className="text-sm text-stone-500">
-                  Guarda enlaces a billetes/reservas o deja comentarios sobre trámites y documentación.
+                  Sube archivos PDF o fotos de billetes/reservas, pega un enlace o deja comentarios.
                 </p>
               </div>
 
@@ -1848,7 +1869,7 @@ export default function App() {
                     type="text"
                     value={docTitle}
                     onChange={(e) => setDocTitle(e.target.value)}
-                    placeholder="Título (ej. Vuelo ida, Hotel Kioto)"
+                    placeholder="Título (ej. Billete avión ida, Hotel Kioto)"
                     className="sm:col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                   <select
@@ -1863,11 +1884,22 @@ export default function App() {
                   </select>
                 </div>
 
+                <div>
+                  <label className="block text-xs text-stone-500 mb-1">
+                    Subir archivo (PDF, imagen, etc.)
+                  </label>
+                  <input
+                    type="file"
+                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs bg-[#FAF8F5]"
+                  />
+                </div>
+
                 <input
                   type="text"
                   value={docUrl}
                   onChange={(e) => setDocUrl(e.target.value)}
-                  placeholder="Enlace al billete/reserva/drive (opcional, https://...)"
+                  placeholder="O enlace directo si no subes archivo (opcional, https://...)"
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
 
@@ -1892,9 +1924,10 @@ export default function App() {
 
                   <button
                     type="submit"
-                    className="rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium px-4 py-2"
+                    disabled={uploadingDoc}
+                    className="rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-sm font-medium px-4 py-2"
                   >
-                    Guardar
+                    {uploadingDoc ? 'Subiendo...' : 'Subir y guardar'}
                   </button>
                 </div>
               </form>
@@ -1923,7 +1956,7 @@ export default function App() {
                           rel="noreferrer"
                           className="text-xs font-medium text-rose-700 hover:underline"
                         >
-                          Abrir enlace / documento ↗
+                          Ver / descargar archivo ↗
                         </a>
                       ) : (
                         <span />
