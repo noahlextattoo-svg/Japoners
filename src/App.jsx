@@ -4,18 +4,75 @@ import { supabase } from './supabaseClient';
 // SUSTITUYE PONER EMAIL POR TU CORREO (MANTENIENDO LAS COMILLAS SIMPLES)
 const ADMIN_EMAIL = 'noahlexmoll@gmail.com';
 
-const JAPAN_CITY_COORDS = {
-  tokio: { lat: 35.6762, lng: 139.6503, label: 'Tokio' },
-  tokyo: { lat: 35.6762, lng: 139.6503, label: 'Tokio' },
-  kioto: { lat: 35.0116, lng: 135.7681, label: 'Kioto' },
-  kyoto: { lat: 35.0116, lng: 135.7681, label: 'Kioto' },
-  osaka: { lat: 34.6937, lng: 135.5023, label: 'Osaka' },
-  nara: { lat: 34.6851, lng: 135.8048, label: 'Nara' },
-  hiroshima: { lat: 34.3853, lng: 132.4553, label: 'Hiroshima' },
-  hakone: { lat: 35.2324, lng: 139.1069, label: 'Hakone' },
-  kanazawa: { lat: 36.5613, lng: 136.6562, label: 'Kanazawa' },
-  sapporo: { lat: 43.0618, lng: 141.3545, label: 'Sapporo' },
+const CITY_COORDS = {
+  tokio: { lat: 35.6762, lng: 139.6503, label: 'Tokio', tz: 'Asia/Tokyo' },
+  tokyo: { lat: 35.6762, lng: 139.6503, label: 'Tokio', tz: 'Asia/Tokyo' },
+  kioto: { lat: 35.0116, lng: 135.7681, label: 'Kioto', tz: 'Asia/Tokyo' },
+  kyoto: { lat: 35.0116, lng: 135.7681, label: 'Kioto', tz: 'Asia/Tokyo' },
+  osaka: { lat: 34.6937, lng: 135.5023, label: 'Osaka', tz: 'Asia/Tokyo' },
+  nara: { lat: 34.6851, lng: 135.8048, label: 'Nara', tz: 'Asia/Tokyo' },
+  hiroshima: { lat: 34.3853, lng: 132.4553, label: 'Hiroshima', tz: 'Asia/Tokyo' },
+  rovaniemi: { lat: 66.5039, lng: 25.7294, label: 'Rovaniemi', tz: 'Europe/Helsinki' },
+  laponia: { lat: 66.5039, lng: 25.7294, label: 'Laponia', tz: 'Europe/Helsinki' },
+  lapland: { lat: 66.5039, lng: 25.7294, label: 'Laponia', tz: 'Europe/Helsinki' },
+  tromso: { lat: 69.6492, lng: 18.9553, label: 'Tromsø', tz: 'Europe/Oslo' },
+  helsinki: { lat: 60.1699, lng: 24.9384, label: 'Helsinki', tz: 'Europe/Helsinki' },
+  madrid: { lat: 40.4168, lng: -3.7038, label: 'Madrid', tz: 'Europe/Madrid' },
 };
+
+const TIMEZONE_PRESETS = [
+  { label: 'España (Madrid)', tz: 'Europe/Madrid' },
+  { label: 'Laponia / Finlandia (Helsinki)', tz: 'Europe/Helsinki' },
+  { label: 'Noruega (Oslo / Tromsø)', tz: 'Europe/Oslo' },
+  { label: 'Japón (Tokio)', tz: 'Asia/Tokyo' },
+  { label: 'Reino Unido (Londres)', tz: 'Europe/London' },
+  { label: 'Nueva York (EST)', tz: 'America/New_York' },
+];
+
+function formatTimeInZone(date, tz) {
+  try {
+    return new Intl.DateTimeFormat('es-ES', {
+      timeZone: tz,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(date);
+  } catch {
+    return 'Zona horaria no válida';
+  }
+}
+
+function getZoneOffsetMinutes(date, tz) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+
+    const map = {};
+    parts.forEach((p) => {
+      if (p.type !== 'literal') map[p.type] = Number(p.value);
+    });
+    const utcEquivalent = Date.UTC(
+      map.year,
+      map.month - 1,
+      map.day,
+      map.hour === 24 ? 0 : map.hour,
+      map.minute,
+      map.second
+    );
+    return Math.round((utcEquivalent - date.getTime()) / 60000);
+  } catch {
+    return 0;
+  }
+}
 
 function guessCoords(city, lat, lng) {
   const numLat = Number(lat);
@@ -24,12 +81,12 @@ function guessCoords(city, lat, lng) {
     return { lat: numLat, lng: numLng };
   }
   const normalized = (city || '').trim().toLowerCase();
-  for (const key of Object.keys(JAPAN_CITY_COORDS)) {
+  for (const key of Object.keys(CITY_COORDS)) {
     if (normalized.includes(key)) {
-      return { lat: JAPAN_CITY_COORDS[key].lat, lng: JAPAN_CITY_COORDS[key].lng };
+      return { lat: CITY_COORDS[key].lat, lng: CITY_COORDS[key].lng };
     }
   }
-  return { lat: 35.6762, lng: 139.6503 };
+  return { lat: 66.5039, lng: 25.7294 };
 }
 
 function calculateSettlements(expenses, participants) {
@@ -105,19 +162,24 @@ function calculateSettlements(expenses, participants) {
   return { balances, transfers };
 }
 
-function JapanLeafletMap({ items, onPickMapCoords }) {
+function TripLeafletMap({ items, searchedPin, onPickMapCoords, onSelectSearchedPlace }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const layerGroupRef = useRef(null);
   const [mapReady, setMapReady] = useState(false);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchingPlace, setSearchingPlace] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchError, setSearchError] = useState('');
+
   useEffect(() => {
     let cancelled = false;
 
     async function initLeaflet() {
-      if (!document.getElementById('leaflet-css-japoners')) {
+      if (!document.getElementById('leaflet-css-trip')) {
         const link = document.createElement('link');
-        link.id = 'leaflet-css-japoners';
+        link.id = 'leaflet-css-trip';
         link.rel = 'stylesheet';
         link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
         document.head.appendChild(link);
@@ -125,14 +187,14 @@ function JapanLeafletMap({ items, onPickMapCoords }) {
 
       if (!window.L) {
         await new Promise((resolve, reject) => {
-          const existing = document.getElementById('leaflet-js-japoners');
+          const existing = document.getElementById('leaflet-js-trip');
           if (existing) {
             existing.addEventListener('load', resolve);
             existing.addEventListener('error', reject);
             return;
           }
           const script = document.createElement('script');
-          script.id = 'leaflet-js-japoners';
+          script.id = 'leaflet-js-trip';
           script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
           script.async = true;
           script.onload = resolve;
@@ -144,7 +206,7 @@ function JapanLeafletMap({ items, onPickMapCoords }) {
       if (cancelled || !mapContainerRef.current || !window.L) return;
 
       if (!mapInstanceRef.current) {
-        const map = window.L.map(mapContainerRef.current).setView([35.6762, 139.6503], 5);
+        const map = window.L.map(mapContainerRef.current).setView([66.5039, 25.7294], 5);
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; OpenStreetMap',
           maxZoom: 18,
@@ -201,21 +263,141 @@ function JapanLeafletMap({ items, onPickMapCoords }) {
         dashArray: '6, 8',
         opacity: 0.75,
       }).addTo(layerGroupRef.current);
+    }
+
+    if (searchedPin) {
+      const pinMarker = window.L.circleMarker([searchedPin.lat, searchedPin.lng], {
+        radius: 10,
+        color: '#1d4ed8',
+        weight: 3,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.85,
+      });
+      pinMarker.bindPopup(`<strong>${searchedPin.label}</strong>`).addTo(layerGroupRef.current).openPopup();
+      mapInstanceRef.current.setView([searchedPin.lat, searchedPin.lng], 12);
+    } else if (coordsList.length > 1) {
       mapInstanceRef.current.fitBounds(coordsList, { padding: [36, 36] });
     } else if (coordsList.length === 1) {
       mapInstanceRef.current.setView(coordsList[0], 11);
     }
-  }, [items, mapReady]);
+  }, [items, searchedPin, mapReady]);
+
+  async function handleSearchSubmit(e) {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+
+    setSearchingPlace(true);
+    setSearchError('');
+    setSearchResults([]);
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) throw new Error('No se pudo buscar el lugar en el mapa.');
+      const data = await res.json();
+      if (!Array.isArray(data) || data.length === 0) {
+        setSearchError('No se encontraron resultados para esa búsqueda.');
+      } else {
+        setSearchResults(data);
+        const first = data[0];
+        if (onSelectSearchedPlace) {
+          onSelectSearchedPlace({
+            lat: Number(first.lat).toFixed(6),
+            lng: Number(first.lon).toFixed(6),
+            label: first.display_name,
+            shortName: first.name || q,
+          });
+        }
+      }
+    } catch (err) {
+      setSearchError(err.message || 'Error al buscar en el mapa.');
+    } finally {
+      setSearchingPlace(false);
+    }
+  }
+
+  function pickResult(place) {
+    setSearchResults([]);
+    if (onSelectSearchedPlace) {
+      onSelectSearchedPlace({
+        lat: Number(place.lat).toFixed(6),
+        lng: Number(place.lon).toFixed(6),
+        label: place.display_name,
+        shortName: place.name || place.display_name.split(',')[0],
+      });
+    }
+  }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
+      <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Buscar ciudad o sitio (ej. Rovaniemi, Santa Claus Village, Kioto...)"
+          className="flex-1 rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+        />
+        <button
+          type="submit"
+          disabled={searchingPlace}
+          className="rounded-xl bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white text-sm font-medium px-4 py-2"
+        >
+          {searchingPlace ? 'Buscando...' : 'Buscar en el mapa'}
+        </button>
+      </form>
+
+      {searchError && <p className="text-xs text-rose-600">{searchError}</p>}
+
+      {searchResults.length > 0 && (
+        <div className="border border-stone-200 rounded-2xl divide-y divide-stone-100 bg-[#FAF8F5] overflow-hidden">
+          {searchResults.map((place) => (
+            <button
+              key={place.place_id}
+              type="button"
+              onClick={() => pickResult(place)}
+              className="w-full text-left px-4 py-2.5 text-xs hover:bg-white transition flex items-center justify-between gap-2"
+            >
+              <span className="text-stone-800 line-clamp-1">{place.display_name}</span>
+              <span className="text-rose-700 font-semibold shrink-0">Ir aquí →</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div
         ref={mapContainerRef}
         className="w-full h-[380px] rounded-2xl border border-stone-200 overflow-hidden z-0"
       />
       <p className="text-xs text-stone-500">
-        Haz clic en cualquier punto del mapa para seleccionar coordenadas para una nueva parada.
+        Busca un sitio o haz clic en cualquier punto del mapa para seleccionar coordenadas para una nueva parada.
       </p>
+    </div>
+  );
+}
+
+function AvatarBadge({ name, avatarUrl, size = 'md' }) {
+  const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
+  const dim = size === 'lg' ? 'w-16 h-16 text-xl' : 'w-10 h-10 text-sm';
+
+  if (avatarUrl) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={name || 'Avatar'}
+        className={`${dim} rounded-full object-cover border border-stone-200 shrink-0`}
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`${dim} rounded-full bg-rose-100 text-rose-800 font-bold flex items-center justify-center border border-rose-200/70 shrink-0`}
+    >
+      {initial}
     </div>
   );
 }
@@ -242,6 +424,23 @@ export default function App() {
   const [checklistStatuses, setChecklistStatuses] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Perfil propio (nombre y foto)
+  const [profileNameInput, setProfileNameInput] = useState('');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSavedMsg, setProfileSavedMsg] = useState('');
+
+  // Reloj y cambio horario (tu ciudad vs ciudad destino)
+  const [nowTick, setNowTick] = useState(() => new Date());
+  const [homeLabel, setHomeLabel] = useState('Mi ciudad (España)');
+  const [homeTz, setHomeTz] = useState('Europe/Madrid');
+  const [destLabel, setDestLabel] = useState('Destino (Laponia)');
+  const [destTz, setDestTz] = useState('Europe/Helsinki');
+
+  // Pin buscado en el mapa
+  const [searchedPin, setSearchedPin] = useState(null);
 
   // Presupuesto personal del viaje
   const [budgetInput, setBudgetInput] = useState('2500');
@@ -288,6 +487,20 @@ export default function App() {
   const [checkTitle, setCheckTitle] = useState('');
   const [checkNotes, setCheckNotes] = useState('');
 
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const diffHoursText = useMemo(() => {
+    const homeOffset = getZoneOffsetMinutes(nowTick, homeTz);
+    const destOffset = getZoneOffsetMinutes(nowTick, destTz);
+    const diffHours = (destOffset - homeOffset) / 60;
+    if (diffHours === 0) return 'Misma hora (0h)';
+    const sign = diffHours > 0 ? '+' : '';
+    return `${sign}${diffHours}h respecto a tu ciudad`;
+  }, [nowTick, homeTz, destTz]);
+
   const isAdmin = useMemo(() => {
     if (!profile) return false;
     const targetEmail = ADMIN_EMAIL.trim().toLowerCase();
@@ -327,8 +540,12 @@ export default function App() {
   }, [participantNames]);
 
   useEffect(() => {
-    if (profile && profile.trip_budget !== undefined && profile.trip_budget !== null) {
-      setBudgetInput(String(profile.trip_budget));
+    if (profile) {
+      if (profile.trip_budget !== undefined && profile.trip_budget !== null) {
+        setBudgetInput(String(profile.trip_budget));
+      }
+      setProfileNameInput(profile.display_name || '');
+      setProfileAvatarUrl(profile.avatar_url || '');
     }
   }, [profile]);
 
@@ -359,6 +576,7 @@ export default function App() {
         id: user.id,
         email: user.email,
         display_name: user.user_metadata?.display_name || user.email.split('@')[0],
+        avatar_url: null,
         role: shouldBeAdmin ? 'admin' : 'member',
         status: shouldBeAdmin ? 'approved' : 'pending',
         trip_budget: 2500,
@@ -531,6 +749,60 @@ export default function App() {
     setDocuments([]);
   }
 
+  async function handleSaveProfile(e) {
+    e.preventDefault();
+    if (!session?.user) return;
+    const cleanName = profileNameInput.trim();
+    if (!cleanName) return;
+
+    setSavingProfile(true);
+    setProfileSavedMsg('');
+    setErrorMsg('');
+
+    let finalAvatar = profileAvatarUrl.trim() || null;
+
+    if (avatarFile) {
+      const safeName = avatarFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const filePath = `avatars/${session.user.id}/${Date.now()}_${safeName}`;
+      const { error: uploadErr } = await supabase.storage
+        .from('trip-docs')
+        .upload(filePath, avatarFile, { upsert: true });
+
+      if (uploadErr) {
+        setErrorMsg(`Error al subir la foto de perfil: ${uploadErr.message}`);
+        setSavingProfile(false);
+        return;
+      }
+
+      const { data: publicData } = supabase.storage.from('trip-docs').getPublicUrl(filePath);
+      finalAvatar = publicData?.publicUrl || finalAvatar;
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({
+        display_name: cleanName,
+        avatar_url: finalAvatar,
+      })
+      .eq('id', session.user.id)
+      .select()
+      .single();
+
+    setSavingProfile(false);
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setProfile(data);
+    setProfileAvatarUrl(data.avatar_url || '');
+    setAvatarFile(null);
+    setMembers((prev) => prev.map((m) => (m.id === data.id ? data : m)));
+    setProfileSavedMsg('Perfil guardado');
+    setTimeout(() => setProfileSavedMsg(''), 2500);
+  }
+
   async function handleSaveBudget(e) {
     e.preventDefault();
     const numericBudget = parseFloat(budgetInput);
@@ -574,6 +846,19 @@ export default function App() {
     setMembers((prev) => prev.map((m) => (m.id === memberId ? data : m)));
   }
 
+  async function deleteMemberProfile(memberId) {
+    if (!memberId || memberId === session?.user?.id) return;
+    setErrorMsg('');
+
+    const { error } = await supabase.from('profiles').delete().eq('id', memberId);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setMembers((prev) => prev.filter((m) => m.id !== memberId));
+  }
+
   // Itinerario
   async function addItineraryItem(e) {
     e.preventDefault();
@@ -609,6 +894,7 @@ export default function App() {
     setPhotoUrl('');
     setLatInput('');
     setLngInput('');
+    setSearchedPin(null);
   }
 
   function startEditingItem(item) {
@@ -1013,10 +1299,26 @@ export default function App() {
     return documents.filter((d) => d.is_shared || d.user_id === session.user.id);
   }, [documents, session]);
 
+  const navItems = useMemo(() => {
+    const items = [
+      { id: 'itinerary', label: 'Ruta', icon: '🗓️' },
+      { id: 'map', label: 'Mapa', icon: '🗺️' },
+      { id: 'expenses', label: 'Común', icon: '💸' },
+      { id: 'personal', label: 'Mío', icon: '👛' },
+      { id: 'packing', label: 'Maleta', icon: '🧳' },
+      { id: 'docs', label: 'Docs', icon: '📄' },
+      { id: 'profile', label: 'Perfil', icon: '👤' },
+    ];
+    if (isAdmin) {
+      items.push({ id: 'admin', label: 'Admin', icon: '🛡️' });
+    }
+    return items;
+  }, [isAdmin]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] text-stone-800 flex items-center justify-center p-6">
-        <p className="text-sm tracking-wide text-stone-500">Cargando Japoners...</p>
+        <p className="text-sm tracking-wide text-stone-500">Cargando planificador de viajes...</p>
       </div>
     );
   }
@@ -1027,11 +1329,11 @@ export default function App() {
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-8 shadow-sm space-y-6">
           <div className="space-y-1">
             <span className="inline-block text-xs uppercase tracking-widest text-rose-700 font-semibold">
-              Japón · Grupo Privado
+              Ruta & Viajes · Grupo Privado
             </span>
-            <h1 className="text-3xl font-bold tracking-tight text-stone-900">Japoners</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-stone-900">Diario de Viajes</h1>
             <p className="text-sm text-stone-500">
-              Inicia sesión con tu cuenta del grupo para ver y organizar el viaje.
+              Inicia sesión con tu cuenta del grupo para organizar cualquier viaje.
             </p>
           </div>
 
@@ -1160,67 +1462,133 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <header className="bg-white border border-stone-200/80 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
-                JAPONERS · RUTA
-              </span>
-              {isAdmin && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-900 text-amber-300">
-                  ADMIN
-                </span>
-              )}
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-stone-900">
-              Diario & Planificador de Japón
-            </h1>
-            <p className="text-sm text-stone-500">
-              Hola, <strong className="text-stone-700">{profile?.display_name || session.user.email}</strong> ·{' '}
-              {participantNames.length} {participantNames.length === 1 ? 'miembro' : 'miembros'} en el grupo
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Gasto común</span>
-              <span className="text-lg font-bold text-stone-900">{totalCommonBudget.toFixed(2)} €</span>
-              <span className="text-xs text-stone-500 block">grupo</span>
-            </div>
-
-            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Me queda</span>
-              <span className={`text-lg font-bold ${myRemainingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                {myRemainingBudget.toFixed(2)} €
-              </span>
-              <span className="text-xs text-stone-500 block">de {myTripBudget.toFixed(0)} €</span>
-            </div>
-
-            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Paradas</span>
-              <span className="text-lg font-bold text-stone-900">
-                {completedStops}/{itinerary.length}
-              </span>
-              <span className="text-xs text-stone-500 block">completadas</span>
-            </div>
-
-            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Mi maleta</span>
-              <span className="text-lg font-bold text-emerald-700">{packedPercentage}%</span>
-              <span className="text-xs text-stone-500 block">individual</span>
-            </div>
-
+    <div className="min-h-screen bg-[#FAF8F5] text-stone-900 pb-24">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        <header className="bg-white border border-stone-200/80 rounded-3xl p-5 sm:p-7 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="flex items-center gap-3.5">
             <button
               type="button"
-              onClick={handleLogout}
-              className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-3.5 py-2.5 text-xs font-medium text-stone-700"
+              onClick={() => setActiveTab('profile')}
+              className="text-left focus:outline-none"
+              title="Editar perfil"
             >
-              Salir
+              <AvatarBadge
+                name={profile?.display_name || session.user.email}
+                avatarUrl={profile?.avatar_url}
+                size="lg"
+              />
             </button>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/60">
+                  VIAJES · CUALQUIER DESTINO
+                </span>
+                {isAdmin && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-stone-900 text-amber-300">
+                    ADMIN
+                  </span>
+                )}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+                Diario & Planificador de Viajes
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500">
+                Hola, <strong className="text-stone-700">{profile?.display_name || session.user.email}</strong> ·{' '}
+                {participantNames.length} {participantNames.length === 1 ? 'miembro' : 'miembros'} en el grupo
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2.5">
+              <span className="text-[10px] uppercase tracking-wider text-stone-400 block">Gasto común</span>
+              <span className="text-base font-bold text-stone-900">{totalCommonBudget.toFixed(2)} €</span>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2.5">
+              <span className="text-[10px] uppercase tracking-wider text-stone-400 block">Me queda</span>
+              <span className={`text-base font-bold ${myRemainingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                {myRemainingBudget.toFixed(2)} €
+              </span>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2.5">
+              <span className="text-[10px] uppercase tracking-wider text-stone-400 block">Paradas</span>
+              <span className="text-base font-bold text-stone-900">
+                {completedStops}/{itinerary.length}
+              </span>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2.5">
+              <span className="text-[10px] uppercase tracking-wider text-stone-400 block">Mi maleta</span>
+              <span className="text-base font-bold text-emerald-700">{packedPercentage}%</span>
+            </div>
           </div>
         </header>
+
+        {/* Barra de cambio horario: tu ciudad vs destino */}
+        <section className="bg-white border border-stone-200/80 rounded-3xl p-5 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700">
+              Cambio horario en directo
+            </h2>
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200/60">
+              {diffHoursText}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-[#FAF8F5] border border-stone-200/70 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={homeLabel}
+                  onChange={(e) => setHomeLabel(e.target.value)}
+                  className="font-semibold text-sm text-stone-800 bg-transparent border-b border-transparent focus:border-stone-300 focus:outline-none"
+                />
+                <span className="text-lg font-bold text-stone-900">
+                  {formatTimeInZone(nowTick, homeTz)}
+                </span>
+              </div>
+              <select
+                value={homeTz}
+                onChange={(e) => setHomeTz(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-700"
+              >
+                {TIMEZONE_PRESETS.map((preset) => (
+                  <option key={preset.tz} value={preset.tz}>
+                    {preset.label} ({preset.tz})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/70 rounded-2xl p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <input
+                  type="text"
+                  value={destLabel}
+                  onChange={(e) => setDestLabel(e.target.value)}
+                  className="font-semibold text-sm text-stone-800 bg-transparent border-b border-transparent focus:border-stone-300 focus:outline-none"
+                />
+                <span className="text-lg font-bold text-rose-700">
+                  {formatTimeInZone(nowTick, destTz)}
+                </span>
+              </div>
+              <select
+                value={destTz}
+                onChange={(e) => setDestTz(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-700"
+              >
+                {TIMEZONE_PRESETS.map((preset) => (
+                  <option key={preset.tz} value={preset.tz}>
+                    {preset.label} ({preset.tz})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
 
         {errorMsg && (
           <div className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4">
@@ -1230,31 +1598,6 @@ export default function App() {
             </button>
           </div>
         )}
-
-        <nav className="flex flex-wrap gap-2">
-          {[
-            { id: 'itinerary', label: `Itinerario (${itinerary.length}) · Grupo` },
-            { id: 'map', label: 'Mapa · Grupo' },
-            { id: 'expenses', label: `Gastos comunes (${expenses.length}) · Grupo` },
-            { id: 'personal', label: `Mis gastos (${personalExpenses.length}) · Privado` },
-            { id: 'packing', label: `Mi maleta (${packing.length}) · Privado` },
-            { id: 'docs', label: `Documentos y checklist (${visibleDocuments.length})` },
-            ...(isAdmin ? [{ id: 'admin', label: `Grupo y Admin (${members.length})` }] : []),
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2.5 rounded-xl text-sm font-medium transition ${
-                activeTab === tab.id
-                  ? 'bg-rose-700 text-white shadow-xs'
-                  : 'bg-white text-stone-700 border border-stone-200 hover:bg-stone-50'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
 
         {loadingData ? (
           <div className="bg-white border border-stone-200 rounded-2xl p-8 text-center text-sm text-stone-500">
@@ -1294,7 +1637,7 @@ export default function App() {
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ej. Kioto"
+                    placeholder="Ej. Rovaniemi o Kioto"
                     className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -1304,7 +1647,7 @@ export default function App() {
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ej. Fushimi Inari Taisha"
+                    placeholder="Ej. Aurora boreales o Fushimi Inari"
                     className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -1524,23 +1867,34 @@ export default function App() {
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xl font-bold text-stone-900">Mapa de ruta por Japón (común al grupo)</h2>
+                <h2 className="text-xl font-bold text-stone-900">Mapa interactivo y buscador de lugares</h2>
                 <p className="text-sm text-stone-500">
-                  Visualiza las paradas compartidas del viaje y haz clic para elegir coordenadas.
+                  Busca cualquier ciudad o sitio del mundo o haz clic en el mapa para guardar sus coordenadas.
                 </p>
               </div>
               {latInput && lngInput && (
                 <span className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-full">
-                  Coordenadas: {latInput}, {lngInput}
+                  Coordenadas listas: {latInput}, {lngInput}
                 </span>
               )}
             </div>
 
-            <JapanLeafletMap
+            <TripLeafletMap
               items={itinerary}
+              searchedPin={searchedPin}
               onPickMapCoords={(latVal, lngVal) => {
                 setLatInput(latVal);
                 setLngInput(lngVal);
+              }}
+              onSelectSearchedPlace={(place) => {
+                setLatInput(place.lat);
+                setLngInput(place.lng);
+                if (!title.trim()) setTitle(place.shortName);
+                setSearchedPin({
+                  lat: Number(place.lat),
+                  lng: Number(place.lng),
+                  label: place.label,
+                });
               }}
             />
           </section>
@@ -1794,7 +2148,7 @@ export default function App() {
                   type="text"
                   value={pConcept}
                   onChange={(e) => setPConcept(e.target.value)}
-                  placeholder="Ej. Figura anime, café, capricho..."
+                  placeholder="Ej. Souvenir, café, capricho..."
                   className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
                 <select
@@ -1871,7 +2225,7 @@ export default function App() {
                 type="text"
                 value={itemName}
                 onChange={(e) => setItemName(e.target.value)}
-                placeholder="Objeto (ej. Adaptador de enchufe)"
+                placeholder="Objeto (ej. Ropa térmica, adaptador)"
                 className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
               />
               <select
@@ -1936,7 +2290,7 @@ export default function App() {
                   type="text"
                   value={checkTitle}
                   onChange={(e) => setCheckTitle(e.target.value)}
-                  placeholder="Ej. Pasaporte en vigor (+6 meses), Seguro viaje, eSIM..."
+                  placeholder="Ej. Pasaporte / DNI, Seguro viaje, eSIM..."
                   className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
                 <div className="flex gap-2">
@@ -2013,7 +2367,7 @@ export default function App() {
                     type="text"
                     value={docTitle}
                     onChange={(e) => setDocTitle(e.target.value)}
-                    placeholder="Título (ej. Billete avión ida, Hotel Kioto)"
+                    placeholder="Título (ej. Billete avión ida, Cabaña)"
                     className="sm:col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                   <select
@@ -2121,65 +2475,184 @@ export default function App() {
               </div>
             </div>
           </section>
+        ) : activeTab === 'profile' ? (
+          <section className="max-w-xl mx-auto bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
+            <div className="flex items-center gap-4">
+              <AvatarBadge
+                name={profileNameInput || profile?.display_name || session.user.email}
+                avatarUrl={profileAvatarUrl}
+                size="lg"
+              />
+              <div>
+                <h2 className="text-xl font-bold text-stone-900">Mi perfil</h2>
+                <p className="text-xs text-stone-500">{session.user.email}</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">Nombre en el grupo</label>
+                <input
+                  type="text"
+                  required
+                  value={profileNameInput}
+                  onChange={(e) => setProfileNameInput(e.target.value)}
+                  placeholder="Tu nombre"
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  Subir foto de perfil
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs bg-[#FAF8F5]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-600 mb-1">
+                  O enlace de foto de perfil (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={profileAvatarUrl}
+                  onChange={(e) => setProfileAvatarUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-sm font-medium px-5 py-2.5"
+                >
+                  {savingProfile ? 'Guardando...' : 'Guardar perfil'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-4 py-2 text-xs font-medium text-stone-700"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+
+              {profileSavedMsg && (
+                <p className="text-xs font-semibold text-emerald-700">{profileSavedMsg}</p>
+              )}
+            </form>
+          </section>
         ) : (
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div>
               <h2 className="text-xl font-bold text-stone-900">Control de acceso y miembros del grupo</h2>
               <p className="text-sm text-stone-500">
-                Aprueba a los miembros de tu viaje o bloquea a cualquier persona que no deba entrar.
+                Aprueba miembros, bloquea el acceso para que no entren o borra un perfil para que desaparezca pero pueda volver a pedir acceso.
               </p>
             </div>
 
             <div className="space-y-3">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
-                >
-                  <div>
-                    <p className="font-semibold text-stone-900">
-                      {m.display_name || m.email}{' '}
-                      <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
-                        {m.role}
+              {members.map((m) => {
+                const isSelf = m.id === session.user.id;
+                return (
+                  <div
+                    key={m.id}
+                    className="border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-3">
+                      <AvatarBadge name={m.display_name || m.email} avatarUrl={m.avatar_url} size="md" />
+                      <div>
+                        <p className="font-semibold text-stone-900">
+                          {m.display_name || m.email}{' '}
+                          <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                            {m.role}
+                          </span>
+                        </p>
+                        <p className="text-xs text-stone-500">{m.email}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                          m.status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : m.status === 'blocked'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {m.status}
                       </span>
-                    </p>
-                    <p className="text-xs text-stone-500">{m.email}</p>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                        m.status === 'approved'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : m.status === 'blocked'
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {m.status}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => updateMemberStatus(m.id, 'approved')}
-                      className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
-                    >
-                      Aprobar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateMemberStatus(m.id, 'blocked')}
-                      className="rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-medium px-3 py-1.5"
-                    >
-                      Bloquear
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => updateMemberStatus(m.id, 'approved')}
+                        className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                      >
+                        Aprobar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateMemberStatus(m.id, 'blocked')}
+                        className="rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium px-3 py-1.5"
+                      >
+                        Bloquear
+                      </button>
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => deleteMemberProfile(m.id)}
+                          className="rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-medium px-3 py-1.5"
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
       </div>
+
+      {/* Menú inferior estilo app nativa */}
+      <nav
+        aria-label="Navegación principal"
+        className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-stone-200 px-2 py-1.5"
+      >
+        <div className="max-w-3xl mx-auto flex items-center justify-around gap-1">
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center py-1.5 px-2.5 rounded-2xl transition min-w-[54px] ${
+                  active
+                    ? 'bg-rose-50 text-rose-700 font-semibold'
+                    : 'text-stone-500 hover:text-stone-900 hover:bg-stone-50'
+                }`}
+              >
+                <span className="text-lg leading-none mb-1" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span className="text-[11px] leading-tight">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }
