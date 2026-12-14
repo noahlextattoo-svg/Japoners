@@ -29,6 +29,29 @@ const TIMEZONE_PRESETS = [
   { label: 'Nueva York (EST)', short: 'N. York', tz: 'America/New_York' },
 ];
 
+// Unidades de moneda por 1 EUR (ej. 1 EUR = 165 JPY)
+const CURRENCY_OPTIONS = [
+  { code: 'EUR', symbol: '€', label: 'EUR (€)', defaultPerEur: 1 },
+  { code: 'JPY', symbol: '¥', label: 'JPY (¥)', defaultPerEur: 165 },
+  { code: 'USD', symbol: '$', label: 'USD ($)', defaultPerEur: 1.08 },
+  { code: 'GBP', symbol: '£', label: 'GBP (£)', defaultPerEur: 0.85 },
+  { code: 'NOK', symbol: 'kr', label: 'NOK (kr)', defaultPerEur: 11.5 },
+  { code: 'CHF', symbol: 'CHF', label: 'CHF', defaultPerEur: 0.95 },
+];
+
+function getCurrencyMeta(code) {
+  return CURRENCY_OPTIONS.find((c) => c.code === code) || CURRENCY_OPTIONS[0];
+}
+
+function convertToEur(rawAmount, currencyCode, ratePerEur) {
+  const num = Number(rawAmount);
+  if (Number.isNaN(num)) return NaN;
+  if (!currencyCode || currencyCode === 'EUR') return num;
+  const rate = Number(ratePerEur);
+  if (!rate || rate <= 0) return num;
+  return Number((num / rate).toFixed(2));
+}
+
 function formatShortTimeInZone(date, tz) {
   try {
     return new Intl.DateTimeFormat('es-ES', {
