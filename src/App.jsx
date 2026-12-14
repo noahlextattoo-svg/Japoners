@@ -1740,7 +1740,41 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
               onSubmit={addItineraryItem}
               className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4"
             >
-              <h2 className="text-lg font-bold text-stone-900">Añadir parada o actividad (común al grupo)</h2>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-bold text-stone-900">Añadir gasto común</h2>
+
+                <div className="flex flex-wrap items-center gap-2 bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3 py-1.5">
+                  <span className="text-xs text-stone-500 font-medium">Moneda:</span>
+                  <select
+                    aria-label="Moneda del gasto común"
+                    value={selectedCurrency}
+                    onChange={(e) => handleCurrencyChange(e.target.value)}
+                    className="text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1 text-stone-800"
+                  >
+                    {CURRENCY_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  {selectedCurrency !== 'EUR' && (
+                    <div className="flex items-center gap-1.5 text-xs text-stone-600">
+                      <span>1 € =</span>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.0001"
+                        value={ratePerEur}
+                        onChange={(e) => setRatePerEur(e.target.value)}
+                        className="w-24 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-900"
+                      />
+                      <span>{activeCurrencyMeta.symbol}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                   <label className="block text-xs text-stone-500 mb-1">Día</label>
