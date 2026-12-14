@@ -1044,15 +1044,22 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     const numericAmount = parseFloat(amount);
     if (!concept.trim() || Number.isNaN(numericAmount)) return;
 
+    const eurAmount = convertToEur(numericAmount, selectedCurrency, ratePerEur);
+    if (Number.isNaN(eurAmount)) return;
+
     const finalSplit = splitSelected.length ? splitSelected : participantNames;
     const payerName = paidBy && participantNames.includes(paidBy) ? paidBy : participantNames[0];
+    const originalTag =
+      selectedCurrency !== 'EUR'
+        ? ` (${numericAmount} ${selectedCurrency} @ ${ratePerEur})`
+        : '';
 
     const { data, error } = await supabase
       .from('expenses')
       .insert([{
-        concept: concept.trim(),
+        concept: `${concept.trim()}${originalTag}`,
         category,
-        amount: numericAmount,
+        amount: eurAmount,
         currency: 'EUR',
         paid_by: payerName,
         split_with: finalSplit,
