@@ -469,8 +469,8 @@ export default function App() {
   // Reloj y cambio horario compacto en tarjeta superior
   const [nowTick, setNowTick] = useState(() => new Date());
   const [homeTz] = useState('Europe/Madrid');
-  const [destTz, setDestTz] = useState('Europe/Helsinki');
-
+const [destTz, setDestTz] = useState('Asia/Tokyo');
+  
   // Pin buscado en el mapa
   const [searchedPin, setSearchedPin] = useState(null);
 
