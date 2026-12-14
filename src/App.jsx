@@ -1137,10 +1137,19 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
   }
 
   // Gastos individuales privados
-  async function addPersonalExpense(e) {
+ async function addPersonalExpense(e) {
     e.preventDefault();
     const numericAmount = parseFloat(pAmount);
     if (!pConcept.trim() || Number.isNaN(numericAmount) || !session?.user) return;
+
+    const eurAmount = convertToEur(numericAmount, selectedCurrency, ratePerEur);
+    if (Number.isNaN(eurAmount)) return;
+
+    const currencyNote =
+      selectedCurrency !== 'EUR'
+        ? `Original: ${numericAmount} ${selectedCurrency} (cambio 1 € = ${ratePerEur} ${selectedCurrency})`
+        : '';
+    const mergedNotes = [currencyNote, pNotes.trim()].filter(Boolean).join(' · ') || null;
 
     const { data, error } = await supabase
       .from('personal_expenses')
@@ -1148,9 +1157,9 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
         user_id: session.user.id,
         concept: pConcept.trim(),
         category: pCategory,
-        amount: numericAmount,
+        amount: eurAmount,
         currency: 'EUR',
-        notes: pNotes.trim() || null,
+        notes: mergedNotes,
       }])
       .select()
       .single();
