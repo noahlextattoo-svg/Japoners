@@ -32,6 +32,83 @@ function guessCoords(city, lat, lng) {
   return { lat: 35.6762, lng: 139.6503 };
 }
 
+function calculateSettlements(expenses, participants) {
+  if (!participants.length || !expenses.length) {
+    return { balances: [], transfers: [] };
+  }
+
+  const paidMap = {};
+  const owedMap = {};
+  participants.forEach((p) => {
+    paidMap[p] = 0;
+    owedMap[p] = 0;
+  });
+
+  expenses.forEach((exp) => {
+    const amt = Number(exp.amount || 0);
+    if (!amt) return;
+
+    const payer = (exp.paid_by || participants[0]).trim();
+    if (!(payer in paidMap)) {
+      paidMap[payer] = 0;
+      owedMap[payer] = 0;
+    }
+    paidMap[payer] += amt;
+
+    const splitList =
+      Array.isArray(exp.split_with) && exp.split_with.length > 0
+        ? exp.split_with
+        : participants;
+
+    const share = amt / splitList.length;
+    splitList.forEach((person) => {
+      if (!(person in owedMap)) {
+        owedMap[person] = 0;
+        paidMap[person] = paidMap[person] || 0;
+      }
+      owedMap[person] += share;
+    });
+  });
+
+  const allPeople = Array.from(new Set([...Object.keys(paidMap), ...Object.keys(owedMap)]));
+  const balances = allPeople.map((person) => {
+    const paid = paidMap[person] || 0;
+    const owed = owedMap[person] || 0;
+    const net = Number((paid - owed).toFixed(2));
+    return { person, paid, owed, net };
+  });
+
+  const debtors = balances
+    .filter((b) => b.net < -0.01)
+    .map((b) => ({ person: b.person, amount: Math.abs(b.net) }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const creditors = balances
+    .filter((b) => b.net > 0.01)
+    .map((b) => ({ person: b.person, amount: b.net }))
+    .sort((a, b) => b.amount - a.amount);
+
+  const transfers = [];
+  let i = 0;
+  let j = 0;
+  while (i < debtors.length && j < creditors.length) {
+    const payAmt = Math.min(debtors[i].amount, creditors[j].amount);
+    if (payAmt > 0.01) {
+      transfers.push({
+        from: debtors[i].person,
+        to: creditors[j].person,
+        amount: Number(payAmt.toFixed(2)),
+      });
+    }
+    debtors[i].amount -= payAmt;
+    creditors[j].amount -= payAmt;
+    if (debtors[i].amount <= 0.01) i++;
+    if (creditors[j].amount <= 0.01) j++;
+  }
+
+  return { balances, transfers };
+}
+
 function JapanLeafletMap({ items, onPickMapCoords }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -141,7 +218,7 @@ function JapanLeafletMap({ items, onPickMapCoords }) {
         className="w-full h-[380px] rounded-2xl border border-stone-200 overflow-hidden z-0"
       />
       <p className="text-xs text-stone-500">
-        Consejo: haz clic en cualquier punto del mapa para rellenar automáticamente la latitud y longitud de una parada.
+        Haz clic en cualquier punto del mapa para seleccionar coordenadas para una nueva parada.
       </p>
     </div>
   );
@@ -161,11 +238,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('itinerary');
   const [itinerary, setItinerary] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [personalExpenses, setPersonalExpenses] = useState([]);
   const [packing, setPacking] = useState([]);
+  const [documents, setDocuments] = useState([]);
+  const [checklist, setChecklist] = useState([]);
+  const [checklistStatuses, setChecklistStatuses] = useState([]);
   const [loadingData, setLoadingData] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Formulario nuevo itinerario
+  // Itinerario
   const [dayNumber, setDayNumber] = useState(1);
   const [timeSlot, setTimeSlot] = useState('');
   const [city, setCity] = useState('');
@@ -174,29 +255,34 @@ export default function App() {
   const [photoUrl, setPhotoUrl] = useState('');
   const [latInput, setLatInput] = useState('');
   const [lngInput, setLngInput] = useState('');
-
-  // Edición de actividad existente
   const [editingId, setEditingId] = useState(null);
-  const [editForm, setEditForm] = useState({
-    day_number: 1,
-    time_slot: '',
-    city: '',
-    title: '',
-    notes: '',
-    photo_url: '',
-    lat: '',
-    lng: '',
-  });
+  const [editForm, setEditForm] = useState({});
 
-  // Formulario nuevo gasto común
+  // Gastos comunes
   const [concept, setConcept] = useState('');
   const [category, setCategory] = useState('Transporte');
   const [amount, setAmount] = useState('');
   const [paidBy, setPaidBy] = useState('');
+  const [splitSelected, setSplitSelected] = useState([]);
 
-  // Formulario maleta
+  // Gastos individuales privados
+  const [pConcept, setPConcept] = useState('');
+  const [pCategory, setPCategory] = useState('Compras');
+  const [pAmount, setPAmount] = useState('');
+  const [pNotes, setPNotes] = useState('');
+
+  // Maleta individual
   const [itemName, setItemName] = useState('');
   const [packCategory, setPackCategory] = useState('Ropa');
+
+  // Documentos y checklist
+  const [docTitle, setDocTitle] = useState('');
+  const [docType, setDocType] = useState('Billete');
+  const [docUrl, setDocUrl] = useState('');
+  const [docNotes, setDocNotes] = useState('');
+  const [docShared, setDocShared] = useState(true);
+  const [checkTitle, setCheckTitle] = useState('');
+  const [checkNotes, setCheckNotes] = useState('');
 
   const isAdmin = useMemo(() => {
     if (!profile) return false;
@@ -210,6 +296,25 @@ export default function App() {
     if (profile.status === 'blocked') return false;
     return isAdmin || profile.status === 'approved';
   }, [session, profile, isAdmin]);
+
+  const approvedMembers = useMemo(() => {
+    return members.filter((m) => m.status === 'approved' || m.role === 'admin');
+  }, [members]);
+
+  const participantNames = useMemo(() => {
+    const names = approvedMembers.map((m) => m.display_name || m.email);
+    if (profile) {
+      const myName = profile.display_name || profile.email;
+      if (!names.includes(myName)) names.unshift(myName);
+    }
+    return names.length ? names : ['Yo'];
+  }, [approvedMembers, profile]);
+
+  useEffect(() => {
+    if (participantNames.length && splitSelected.length === 0) {
+      setSplitSelected(participantNames);
+    }
+  }, [participantNames, splitSelected.length]);
 
   async function ensureUserProfile(currentSession) {
     if (!currentSession?.user) {
@@ -274,22 +379,40 @@ export default function App() {
   }
 
   async function loadWorkspaceData() {
+    if (!session?.user) return;
     setLoadingData(true);
     setErrorMsg('');
 
-    const [itinRes, expRes, packRes, profRes] = await Promise.all([
+    const [itinRes, expRes, pExpRes, packRes, docsRes, chkRes, stRes, profRes] = await Promise.all([
       supabase.from('itinerary').select('*').order('day_number', { ascending: true }).order('id', { ascending: true }),
       supabase.from('expenses').select('*').order('id', { ascending: false }),
-      supabase.from('packing_items').select('*').order('id', { ascending: true }),
+      supabase.from('personal_expenses').select('*').eq('user_id', session.user.id).order('id', { ascending: false }),
+      supabase.from('packing_items').select('*').eq('user_id', session.user.id).order('id', { ascending: true }),
+      supabase.from('trip_documents').select('*').order('id', { ascending: false }),
+      supabase.from('document_checklist').select('*').order('id', { ascending: true }),
+      supabase.from('document_checklist_status').select('*'),
       supabase.from('profiles').select('*').order('created_at', { ascending: true }),
     ]);
 
-    if (itinRes.error || expRes.error || packRes.error) {
-      setErrorMsg(itinRes.error?.message || expRes.error?.message || packRes.error?.message);
+    const firstErr =
+      itinRes.error ||
+      expRes.error ||
+      pExpRes.error ||
+      packRes.error ||
+      docsRes.error ||
+      chkRes.error ||
+      stRes.error;
+
+    if (firstErr) {
+      setErrorMsg(firstErr.message);
     } else {
       setItinerary(itinRes.data || []);
       setExpenses(expRes.data || []);
+      setPersonalExpenses(pExpRes.data || []);
       setPacking(packRes.data || []);
+      setDocuments(docsRes.data || []);
+      setChecklist(chkRes.data || []);
+      setChecklistStatuses(stRes.data || []);
     }
 
     if (!profRes.error) {
@@ -368,7 +491,9 @@ export default function App() {
     setProfile(null);
     setItinerary([]);
     setExpenses([]);
+    setPersonalExpenses([]);
     setPacking([]);
+    setDocuments([]);
   }
 
   async function updateMemberStatus(memberId, nextStatus, nextRole) {
@@ -390,6 +515,7 @@ export default function App() {
     setMembers((prev) => prev.map((m) => (m.id === memberId ? data : m)));
   }
 
+  // Itinerario
   async function addItineraryItem(e) {
     e.preventDefault();
     if (!city.trim() || !title.trim()) return;
@@ -444,20 +570,18 @@ export default function App() {
     if (!editForm.city.trim() || !editForm.title.trim()) return;
     const coords = guessCoords(editForm.city, editForm.lat, editForm.lng);
 
-    const payload = {
-      day_number: Number(editForm.day_number) || 1,
-      time_slot: editForm.time_slot.trim() || null,
-      city: editForm.city.trim(),
-      title: editForm.title.trim(),
-      notes: editForm.notes.trim() || null,
-      photo_url: editForm.photo_url.trim() || null,
-      lat: coords.lat,
-      lng: coords.lng,
-    };
-
     const { data, error } = await supabase
       .from('itinerary')
-      .update(payload)
+      .update({
+        day_number: Number(editForm.day_number) || 1,
+        time_slot: editForm.time_slot.trim() || null,
+        city: editForm.city.trim(),
+        title: editForm.title.trim(),
+        notes: editForm.notes.trim() || null,
+        photo_url: editForm.photo_url.trim() || null,
+        lat: coords.lat,
+        lng: coords.lng,
+      })
       .eq('id', id)
       .select()
       .single();
@@ -496,10 +620,22 @@ export default function App() {
     setItinerary((prev) => prev.filter((row) => row.id !== id));
   }
 
+  // Gastos comunes
+  function toggleSplitPerson(person) {
+    setSplitSelected((prev) => {
+      if (prev.includes(person)) {
+        return prev.length > 1 ? prev.filter((p) => p !== person) : prev;
+      }
+      return [...prev, person];
+    });
+  }
+
   async function addExpense(e) {
     e.preventDefault();
     const numericAmount = parseFloat(amount);
     if (!concept.trim() || Number.isNaN(numericAmount)) return;
+
+    const finalSplit = splitSelected.length ? splitSelected : participantNames;
 
     const { data, error } = await supabase
       .from('expenses')
@@ -508,7 +644,8 @@ export default function App() {
         category,
         amount: numericAmount,
         currency: 'EUR',
-        paid_by: paidBy.trim() || profile?.display_name || 'Grupo',
+        paid_by: paidBy.trim() || profile?.display_name || participantNames[0],
+        split_with: finalSplit,
         paid: false,
       }])
       .select()
@@ -549,13 +686,54 @@ export default function App() {
     setExpenses((prev) => prev.filter((row) => row.id !== id));
   }
 
+  // Gastos individuales privados
+  async function addPersonalExpense(e) {
+    e.preventDefault();
+    const numericAmount = parseFloat(pAmount);
+    if (!pConcept.trim() || Number.isNaN(numericAmount) || !session?.user) return;
+
+    const { data, error } = await supabase
+      .from('personal_expenses')
+      .insert([{
+        user_id: session.user.id,
+        concept: pConcept.trim(),
+        category: pCategory,
+        amount: numericAmount,
+        currency: 'EUR',
+        notes: pNotes.trim() || null,
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setPersonalExpenses((prev) => [data, ...prev]);
+    setPConcept('');
+    setPAmount('');
+    setPNotes('');
+  }
+
+  async function deletePersonalExpense(id) {
+    const { error } = await supabase.from('personal_expenses').delete().eq('id', id);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setPersonalExpenses((prev) => prev.filter((row) => row.id !== id));
+  }
+
+  // Maleta individual
   async function addPackingItem(e) {
     e.preventDefault();
-    if (!itemName.trim()) return;
+    if (!itemName.trim() || !session?.user) return;
 
     const { data, error } = await supabase
       .from('packing_items')
       .insert([{
+        user_id: session.user.id,
         item_name: itemName.trim(),
         category: packCategory,
         packed: false,
@@ -597,17 +775,121 @@ export default function App() {
     setPacking((prev) => prev.filter((row) => row.id !== id));
   }
 
-  const totalBudget = useMemo(
+  // Documentos y checklist
+  async function addDocument(e) {
+    e.preventDefault();
+    if (!docTitle.trim() || !session?.user) return;
+
+    const author = profile?.display_name || session.user.email;
+    const { data, error } = await supabase
+      .from('trip_documents')
+      .insert([{
+        user_id: session.user.id,
+        author_name: author,
+        title: docTitle.trim(),
+        doc_type: docType,
+        file_url: docUrl.trim() || null,
+        notes: docNotes.trim() || null,
+        is_shared: docShared,
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setDocuments((prev) => [data, ...prev]);
+    setDocTitle('');
+    setDocUrl('');
+    setDocNotes('');
+  }
+
+  async function deleteDocument(id) {
+    const { error } = await supabase.from('trip_documents').delete().eq('id', id);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setDocuments((prev) => prev.filter((row) => row.id !== id));
+  }
+
+  async function addChecklistItem(e) {
+    e.preventDefault();
+    if (!checkTitle.trim() || !session?.user) return;
+
+    const { data, error } = await supabase
+      .from('document_checklist')
+      .insert([{
+        title: checkTitle.trim(),
+        notes: checkNotes.trim() || null,
+        created_by: profile?.display_name || session.user.email,
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setChecklist((prev) => [...prev, data]);
+    setCheckTitle('');
+    setCheckNotes('');
+  }
+
+  async function toggleMyChecklistItem(checklistId) {
+    if (!session?.user) return;
+    const current = checklistStatuses.find(
+      (s) => s.checklist_id === checklistId && s.user_id === session.user.id
+    );
+    const nextChecked = !Boolean(current?.checked);
+
+    const { data, error } = await supabase
+      .from('document_checklist_status')
+      .upsert(
+        [{
+          checklist_id: checklistId,
+          user_id: session.user.id,
+          checked: nextChecked,
+          updated_at: new Date().toISOString(),
+        }],
+        { onConflict: 'checklist_id,user_id' }
+      )
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setChecklistStatuses((prev) => {
+      const exists = prev.some((s) => s.checklist_id === checklistId && s.user_id === session.user.id);
+      if (exists) {
+        return prev.map((s) =>
+          s.checklist_id === checklistId && s.user_id === session.user.id ? data : s
+        );
+      }
+      return [...prev, data];
+    });
+  }
+
+  const totalCommonBudget = useMemo(
     () => expenses.reduce((acc, row) => acc + Number(row.amount || 0), 0),
     [expenses]
   );
 
-  const approvedCount = useMemo(() => {
-    const count = members.filter((m) => m.status === 'approved' || m.role === 'admin').length;
-    return Math.max(count, 1);
-  }, [members]);
+  const totalPersonalBudget = useMemo(
+    () => personalExpenses.reduce((acc, row) => acc + Number(row.amount || 0), 0),
+    [personalExpenses]
+  );
 
-  const perPersonShare = totalBudget / approvedCount;
+  const settlements = useMemo(
+    () => calculateSettlements(expenses, participantNames),
+    [expenses, participantNames]
+  );
 
   const packedPercentage = useMemo(() => {
     if (!packing.length) return 0;
@@ -620,6 +902,11 @@ export default function App() {
     [itinerary]
   );
 
+  const visibleDocuments = useMemo(() => {
+    if (!session?.user) return [];
+    return documents.filter((d) => d.is_shared || d.user_id === session.user.id);
+  }, [documents, session]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] text-stone-800 flex items-center justify-center p-6">
@@ -628,7 +915,6 @@ export default function App() {
     );
   }
 
-  // Pantalla de inicio de sesión / registro
   if (!session) {
     return (
       <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex items-center justify-center p-6">
@@ -678,7 +964,7 @@ export default function App() {
                   type="text"
                   value={nameInput}
                   onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Ej. Álvaro"
+                  placeholder="Ej. Lolo"
                   className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
                 />
               </div>
@@ -726,7 +1012,6 @@ export default function App() {
     );
   }
 
-  // Bloqueo si el usuario no está aprobado o está bloqueado por el admin
   if (!isAuthorized) {
     const blocked = profile?.status === 'blocked';
     return (
@@ -759,7 +1044,6 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-stone-900">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Cabecera editorial */}
         <header className="bg-white border border-stone-200/80 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5">
@@ -777,15 +1061,21 @@ export default function App() {
             </h1>
             <p className="text-sm text-stone-500">
               Hola, <strong className="text-stone-700">{profile?.display_name || session.user.email}</strong> ·{' '}
-              {approvedCount} {approvedCount === 1 ? 'miembro aprobado' : 'miembros aprobados'}
+              {participantNames.length} {participantNames.length === 1 ? 'miembro' : 'miembros'} en el grupo
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
               <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Gasto común</span>
-              <span className="text-lg font-bold text-stone-900">{totalBudget.toFixed(2)} €</span>
-              <span className="text-xs text-rose-700 block">~{perPersonShare.toFixed(2)} € / persona</span>
+              <span className="text-lg font-bold text-stone-900">{totalCommonBudget.toFixed(2)} €</span>
+              <span className="text-xs text-stone-500 block">grupo</span>
+            </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
+              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Mis gastos</span>
+              <span className="text-lg font-bold text-indigo-700">{totalPersonalBudget.toFixed(2)} €</span>
+              <span className="text-xs text-stone-500 block">privado</span>
             </div>
 
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
@@ -797,9 +1087,9 @@ export default function App() {
             </div>
 
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Maleta</span>
+              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Mi maleta</span>
               <span className="text-lg font-bold text-emerald-700">{packedPercentage}%</span>
-              <span className="text-xs text-stone-500 block">preparada</span>
+              <span className="text-xs text-stone-500 block">individual</span>
             </div>
 
             <button
@@ -821,13 +1111,14 @@ export default function App() {
           </div>
         )}
 
-        {/* Navegación principal */}
         <nav className="flex flex-wrap gap-2">
           {[
-            { id: 'itinerary', label: `Itinerario (${itinerary.length})` },
-            { id: 'map', label: 'Mapa de ruta' },
-            { id: 'expenses', label: `Gastos comunes (${expenses.length})` },
-            { id: 'packing', label: `Maleta (${packing.length})` },
+            { id: 'itinerary', label: `Itinerario (${itinerary.length}) · Grupo` },
+            { id: 'map', label: 'Mapa · Grupo' },
+            { id: 'expenses', label: `Gastos comunes (${expenses.length}) · Grupo` },
+            { id: 'personal', label: `Mis gastos (${personalExpenses.length}) · Privado` },
+            { id: 'packing', label: `Mi maleta (${packing.length}) · Privado` },
+            { id: 'docs', label: `Documentos y checklist (${visibleDocuments.length})` },
             ...(isAdmin ? [{ id: 'admin', label: `Grupo y Admin (${members.length})` }] : []),
           ].map((tab) => (
             <button
@@ -855,7 +1146,7 @@ export default function App() {
               onSubmit={addItineraryItem}
               className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4"
             >
-              <h2 className="text-lg font-bold text-stone-900">Añadir parada o actividad</h2>
+              <h2 className="text-lg font-bold text-stone-900">Añadir parada o actividad (común al grupo)</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 <div>
                   <label className="block text-xs text-stone-500 mb-1">Día</label>
@@ -1113,14 +1404,14 @@ export default function App() {
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-xl font-bold text-stone-900">Mapa de ruta por Japón</h2>
+                <h2 className="text-xl font-bold text-stone-900">Mapa de ruta por Japón (común al grupo)</h2>
                 <p className="text-sm text-stone-500">
-                  Visualiza tus paradas ordenadas por día y selecciona coordenadas para nuevas actividades.
+                  Visualiza las paradas compartidas del viaje y haz clic para elegir coordenadas.
                 </p>
               </div>
               {latInput && lngInput && (
                 <span className="text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-full">
-                  Coordenadas seleccionadas: {latInput}, {lngInput}
+                  Coordenadas: {latInput}, {lngInput}
                 </span>
               )}
             </div>
@@ -1132,120 +1423,260 @@ export default function App() {
                 setLngInput(lngVal);
               }}
             />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {itinerary.map((stop) => {
-                const coords = guessCoords(stop.city, stop.lat, stop.lng);
-                return (
-                  <div
-                    key={stop.id}
-                    className="border border-stone-200 rounded-2xl p-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="text-xs font-semibold text-rose-700">
-                        Día {stop.day_number} · {stop.city}
-                      </p>
-                      <p className="text-sm font-medium text-stone-900">{stop.title}</p>
-                    </div>
-                    <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-medium text-stone-700 underline shrink-0"
-                    >
-                      Maps
-                    </a>
-                  </div>
-                );
-              })}
-            </div>
           </section>
         ) : activeTab === 'expenses' ? (
           <section className="space-y-6">
-            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-bold text-stone-900">Gastos comunes del grupo</h2>
-                  <p className="text-sm text-stone-500">
-                    Total acumulado: <strong>{totalBudget.toFixed(2)} €</strong> · Estimación por persona (
-                    {approvedCount}): <strong className="text-rose-700">{perPersonShare.toFixed(2)} €</strong>
-                  </p>
+            {/* Balance: quién ha gastado qué y quién tiene que darle qué a quién */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-3">
+                <h3 className="text-base font-bold text-stone-900">Quién ha pagado y balance de cada uno</h3>
+                <div className="space-y-2">
+                  {settlements.balances.map((b) => (
+                    <div
+                      key={b.person}
+                      className="flex items-center justify-between text-sm bg-[#FAF8F5] border border-stone-200/70 rounded-2xl px-4 py-2.5"
+                    >
+                      <div>
+                        <span className="font-semibold text-stone-900">{b.person}</span>
+                        <span className="text-xs text-stone-500 block">
+                          Ha pagado: {b.paid.toFixed(2)} € · Le toca: {b.owed.toFixed(2)} €
+                        </span>
+                      </div>
+                      <span
+                        className={`font-bold text-sm ${
+                          b.net > 0.01
+                            ? 'text-emerald-700'
+                            : b.net < -0.01
+                            ? 'text-rose-700'
+                            : 'text-stone-500'
+                        }`}
+                      >
+                        {b.net > 0.01 ? `+${b.net.toFixed(2)} €` : `${b.net.toFixed(2)} €`}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <form onSubmit={addExpense} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-3">
+                <h3 className="text-base font-bold text-stone-900">Quién tiene que darle qué a quién</h3>
+                {settlements.transfers.length === 0 ? (
+                  <p className="text-sm text-stone-500">
+                    Añade gastos comunes indicando quién pagó para calcular las cuentas pendientes.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {settlements.transfers.map((t, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between text-sm bg-rose-50/70 border border-rose-200/70 rounded-2xl px-4 py-3"
+                      >
+                        <span className="text-stone-800">
+                          <strong>{t.from}</strong> tiene que darle a <strong>{t.to}</strong>
+                        </span>
+                        <span className="font-bold text-rose-800">{t.amount.toFixed(2)} €</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Formulario de nuevo gasto común */}
+            <form
+              onSubmit={addExpense}
+              className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4"
+            >
+              <h2 className="text-lg font-bold text-stone-900">Añadir gasto común</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <input
                   type="text"
                   value={concept}
                   onChange={(e) => setConcept(e.target.value)}
-                  placeholder="Concepto (ej. Shinkansen)"
+                  placeholder="Concepto (ej. Cena, Hotel, Transporte)"
                   className="lg:col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                 />
-                <input
-                  type="text"
-                  value={paidBy}
-                  onChange={(e) => setPaidBy(e.target.value)}
-                  placeholder="Pagado por..."
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                >
-                  <option value="Transporte">Transporte</option>
-                  <option value="Alojamiento">Alojamiento</option>
-                  <option value="Comida">Comida</option>
-                  <option value="Actividades">Actividades</option>
-                  <option value="General">General</option>
-                </select>
+                <div>
+                  <label className="block text-[11px] text-stone-500 mb-1">¿Quién lo pagó?</label>
+                  <select
+                    value={paidBy}
+                    onChange={(e) => setPaidBy(e.target.value)}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  >
+                    {participantNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="flex gap-2">
                   <input
                     type="number"
                     step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="€"
-                    className="w-24 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                    placeholder="Importe €"
+                    className="w-28 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
-                  <button
-                    type="submit"
-                    className="flex-1 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-medium px-3 py-2 text-sm"
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   >
-                    Añadir
-                  </button>
+                    <option value="Comida">Comida</option>
+                    <option value="Alojamiento">Alojamiento</option>
+                    <option value="Transporte">Transporte</option>
+                    <option value="Actividades">Actividades</option>
+                    <option value="General">General</option>
+                  </select>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-stone-500">Se divide entre:</span>
+                  {participantNames.map((person) => {
+                    const active = splitSelected.includes(person);
+                    return (
+                      <button
+                        key={person}
+                        type="button"
+                        onClick={() => toggleSplitPerson(person)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium border transition ${
+                          active
+                            ? 'bg-stone-900 text-white border-stone-900'
+                            : 'bg-white text-stone-500 border-stone-300'
+                        }`}
+                      >
+                        {person}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="submit"
+                  className="rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-medium px-5 py-2 text-sm"
+                >
+                  Añadir gasto común
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2.5">
+              {expenses.map((exp) => {
+                const splitList =
+                  Array.isArray(exp.split_with) && exp.split_with.length > 0
+                    ? exp.split_with
+                    : participantNames;
+                return (
+                  <div
+                    key={exp.id}
+                    className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(exp.paid)}
+                        onChange={() => toggleExpensePaid(exp)}
+                        className="h-4 w-4 accent-rose-700"
+                      />
+                      <div>
+                        <span className={`font-semibold ${exp.paid ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                          {exp.concept}
+                        </span>
+                        <span className="ml-2 text-xs text-stone-500">
+                          · {exp.category} · Pagó: <strong>{exp.paid_by}</strong> · Entre: {splitList.join(', ')}
+                        </span>
+                      </div>
+                    </label>
+
+                    <div className="flex items-center gap-4">
+                      <span className="font-bold text-stone-900">{Number(exp.amount).toFixed(2)} €</span>
+                      <button
+                        type="button"
+                        onClick={() => deleteExpense(exp.id)}
+                        className="text-xs text-rose-600 hover:underline"
+                      >
+                        Borrar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : activeTab === 'personal' ? (
+          // Gastos individuales privados: solo los ve el usuario actual
+          <section className="space-y-6">
+            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4">
+              <div>
+                <h2 className="text-lg font-bold text-stone-900">Mis gastos individuales (solo visibles para ti)</h2>
+                <p className="text-sm text-stone-500">
+                  Total personal: <strong className="text-indigo-700">{totalPersonalBudget.toFixed(2)} €</strong>. Nadie más del grupo puede ver esta lista.
+                </p>
+              </div>
+
+              <form onSubmit={addPersonalExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <input
+                  type="text"
+                  value={pConcept}
+                  onChange={(e) => setPConcept(e.target.value)}
+                  placeholder="Ej. Figura anime, café, capricho..."
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+                <select
+                  value={pCategory}
+                  onChange={(e) => setPCategory(e.target.value)}
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                >
+                  <option value="Compras">Compras</option>
+                  <option value="Comida">Comida</option>
+                  <option value="Transporte">Transporte</option>
+                  <option value="General">General</option>
+                </select>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={pAmount}
+                  onChange={(e) => setPAmount(e.target.value)}
+                  placeholder="Importe (€)"
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-medium px-4 py-2 text-sm"
+                >
+                  Guardar gasto privado
+                </button>
+                <input
+                  type="text"
+                  value={pNotes}
+                  onChange={(e) => setPNotes(e.target.value)}
+                  placeholder="Nota privada opcional..."
+                  className="sm:col-span-4 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
               </form>
             </div>
 
             <div className="space-y-2.5">
-              {expenses.map((exp) => (
+              {personalExpenses.map((pe) => (
                 <div
-                  key={exp.id}
-                  className="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
+                  key={pe.id}
+                  className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center justify-between gap-4"
                 >
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(exp.paid)}
-                      onChange={() => toggleExpensePaid(exp)}
-                      className="h-4 w-4 accent-rose-700"
-                    />
-                    <div>
-                      <span className={`font-semibold ${exp.paid ? 'line-through text-stone-400' : 'text-stone-900'}`}>
-                        {exp.concept}
-                      </span>
-                      <span className="ml-2 text-xs text-stone-500">
-                        · {exp.category} · Pagó: <strong>{exp.paid_by || 'Grupo'}</strong>
-                      </span>
-                    </div>
-                  </label>
-
+                  <div>
+                    <p className="font-semibold text-stone-900">
+                      {pe.concept} <span className="text-xs font-normal text-stone-500">({pe.category})</span>
+                    </p>
+                    {pe.notes && <p className="text-xs text-stone-500 mt-0.5">{pe.notes}</p>}
+                  </div>
                   <div className="flex items-center gap-4">
-                    <span className="font-bold text-stone-900">{Number(exp.amount).toFixed(2)} €</span>
+                    <span className="font-bold text-indigo-700">{Number(pe.amount).toFixed(2)} €</span>
                     <button
                       type="button"
-                      onClick={() => deleteExpense(exp.id)}
+                      onClick={() => deletePersonalExpense(pe.id)}
                       className="text-xs text-rose-600 hover:underline"
                     >
                       Borrar
@@ -1256,11 +1687,16 @@ export default function App() {
             </div>
           </section>
         ) : activeTab === 'packing' ? (
+          // Maleta individual privada
           <section className="space-y-6">
             <form
               onSubmit={addPackingItem}
               className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-3"
             >
+              <div className="sm:col-span-3">
+                <h2 className="text-lg font-bold text-stone-900">Mi maleta individual (privada)</h2>
+                <p className="text-xs text-stone-500">Cada persona gestiona aquí solo su propia maleta.</p>
+              </div>
               <input
                 type="text"
                 value={itemName}
@@ -1282,7 +1718,7 @@ export default function App() {
                 type="submit"
                 className="rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-medium px-4 py-2 text-sm"
               >
-                Añadir a la maleta
+                Añadir a mi maleta
               </button>
             </form>
 
@@ -1315,8 +1751,200 @@ export default function App() {
               ))}
             </div>
           </section>
+        ) : activeTab === 'docs' ? (
+          // Documentos (billetes, reservas, comentarios) + checklist individual por persona
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Columna 1: Checklist de documentos necesarios (cada persona marca el suyo) */}
+            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
+              <div>
+                <h2 className="text-lg font-bold text-stone-900">Documentos que hacen falta</h2>
+                <p className="text-sm text-stone-500">
+                  Proponed qué documentos hacen falta y cada persona marca cuando ya lo tiene listo.
+                </p>
+              </div>
+
+              <form onSubmit={addChecklistItem} className="space-y-2.5">
+                <input
+                  type="text"
+                  value={checkTitle}
+                  onChange={(e) => setCheckTitle(e.target.value)}
+                  placeholder="Ej. Pasaporte en vigor (+6 meses), Seguro viaje, eSIM..."
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={checkNotes}
+                    onChange={(e) => setCheckNotes(e.target.value)}
+                    placeholder="Comentario o detalle (opcional)..."
+                    className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-medium px-4 py-2"
+                  >
+                    Añadir
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2.5">
+                {checklist.map((ch) => {
+                  const myStatus = checklistStatuses.find(
+                    (s) => s.checklist_id === ch.id && s.user_id === session.user.id
+                  );
+                  const checkedByNames = checklistStatuses
+                    .filter((s) => s.checklist_id === ch.id && s.checked)
+                    .map((s) => {
+                      const found = members.find((m) => m.id === s.user_id);
+                      return found?.display_name || found?.email || 'Miembro';
+                    });
+
+                  return (
+                    <div
+                      key={ch.id}
+                      className="border border-stone-200 rounded-2xl p-4 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <label className="flex items-start gap-2.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(myStatus?.checked)}
+                            onChange={() => toggleMyChecklistItem(ch.id)}
+                            className="mt-1 h-4 w-4 accent-emerald-600"
+                          />
+                          <div>
+                            <p className={`font-semibold text-sm ${myStatus?.checked ? 'line-through text-stone-400' : 'text-stone-900'}`}>
+                              {ch.title}
+                            </p>
+                            {ch.notes && <p className="text-xs text-stone-500">{ch.notes}</p>}
+                          </div>
+                        </label>
+                      </div>
+                      <p className="text-[11px] text-stone-500 pl-6">
+                        Lo tienen listo:{' '}
+                        <strong className="text-emerald-700">
+                          {checkedByNames.length ? checkedByNames.join(', ') : 'Nadie marcado aún'}
+                        </strong>
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Columna 2: Billetes, reservas y notas/comentarios de documentos */}
+            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
+              <div>
+                <h2 className="text-lg font-bold text-stone-900">Billetes, reservas y comentarios</h2>
+                <p className="text-sm text-stone-500">
+                  Guarda enlaces a billetes/reservas o deja comentarios sobre trámites y documentación.
+                </p>
+              </div>
+
+              <form onSubmit={addDocument} className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={docTitle}
+                    onChange={(e) => setDocTitle(e.target.value)}
+                    placeholder="Título (ej. Vuelo ida, Hotel Kioto)"
+                    className="sm:col-span-2 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  />
+                  <select
+                    value={docType}
+                    onChange={(e) => setDocType(e.target.value)}
+                    className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                  >
+                    <option value="Billete">Billete</option>
+                    <option value="Reserva">Reserva</option>
+                    <option value="Seguro">Seguro</option>
+                    <option value="Comentario">Comentario</option>
+                  </select>
+                </div>
+
+                <input
+                  type="text"
+                  value={docUrl}
+                  onChange={(e) => setDocUrl(e.target.value)}
+                  placeholder="Enlace al billete/reserva/drive (opcional, https://...)"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+
+                <input
+                  type="text"
+                  value={docNotes}
+                  onChange={(e) => setDocNotes(e.target.value)}
+                  placeholder="Comentario o detalle (localizador, horarios, qué falta...)"
+                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs text-stone-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={docShared}
+                      onChange={(e) => setDocShared(e.target.checked)}
+                      className="h-4 w-4 accent-rose-700"
+                    />
+                    Compartir con el grupo (desmarca si es solo tuyo)
+                  </label>
+
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-medium px-4 py-2"
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2.5">
+                {visibleDocuments.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="border border-stone-200 rounded-2xl p-4 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">
+                        {doc.doc_type} · {doc.is_shared ? 'Grupo' : 'Privado'}
+                      </span>
+                      <span className="text-[11px] text-stone-400">Por {doc.author_name || 'Miembro'}</span>
+                    </div>
+
+                    <p className="font-semibold text-sm text-stone-900">{doc.title}</p>
+                    {doc.notes && <p className="text-xs text-stone-600">{doc.notes}</p>}
+
+                    <div className="flex items-center justify-between pt-1">
+                      {doc.file_url ? (
+                        <a
+                          href={doc.file_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-medium text-rose-700 hover:underline"
+                        >
+                          Abrir enlace / documento ↗
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+
+                      {doc.user_id === session.user.id && (
+                        <button
+                          type="button"
+                          onClick={() => deleteDocument(doc.id)}
+                          className="text-xs text-rose-600 hover:underline"
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
         ) : (
-          // Panel de administración para aprobar o bloquear miembros
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div>
               <h2 className="text-xl font-bold text-stone-900">Control de acceso y miembros del grupo</h2>
