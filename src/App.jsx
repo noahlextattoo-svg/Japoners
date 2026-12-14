@@ -230,6 +230,7 @@ export default function App() {
   const [passwordInput, setPasswordInput] = useState('');
   const [nameInput, setNameInput] = useState('');
   const [authMessage, setAuthMessage] = useState('');
+  const [resettingPassword, setResettingPassword] = useState(false);
 
   const [activeTab, setActiveTab] = useState('itinerary');
   const [itinerary, setItinerary] = useState([]);
@@ -304,7 +305,6 @@ export default function App() {
     return members.filter((m) => m.status === 'approved' || m.role === 'admin');
   }, [members]);
 
-  // Solo los miembros aprobados reales del grupo (nunca inventa 'Yo')
   const participantNames = useMemo(() => {
     const names = approvedMembers
       .map((m) => (m.display_name || m.email || '').trim())
@@ -497,6 +497,27 @@ export default function App() {
       if (error) {
         setAuthMessage(error.message);
       }
+    }
+  }
+
+  async function handleForgotPassword() {
+    setAuthMessage('');
+    const trimmedEmail = emailInput.trim();
+    if (!trimmedEmail) {
+      setAuthMessage('Escribe primero tu correo electrónico arriba y luego pulsa "¿Olvidaste tu contraseña?".');
+      return;
+    }
+
+    setResettingPassword(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+      redirectTo: window.location.origin,
+    });
+    setResettingPassword(false);
+
+    if (error) {
+      setAuthMessage(error.message);
+    } else {
+      setAuthMessage(`Te hemos enviado un correo a ${trimmedEmail} para restablecer tu contraseña.`);
     }
   }
 
@@ -1071,12 +1092,24 @@ export default function App() {
               <label className="block text-xs font-medium text-stone-600 mb-1">Contraseña</label>
               <input
                 type="password"
-                required
+                required={authMode === 'signup'}
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="••••••••"
                 className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
               />
+              {authMode === 'login' && (
+                <div className="flex justify-end mt-1.5">
+                  <button
+                    type="button"
+                    disabled={resettingPassword}
+                    onClick={handleForgotPassword}
+                    className="text-xs font-medium text-rose-700 hover:underline disabled:opacity-50"
+                  >
+                    {resettingPassword ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
+                  </button>
+                </div>
+              )}
             </div>
 
             {authMessage && (
