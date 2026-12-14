@@ -2190,7 +2190,7 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
                     step="0.01"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Importe €"
+                    placeholder={`Importe ${activeCurrencyMeta.symbol}`}
                     className="w-28 rounded-xl border border-stone-300 px-3 py-2 text-sm"
                   />
                   <select
