@@ -87,8 +87,8 @@ function guessCoords(city, lat, lng) {
   return { lat: 66.5039, lng: 25.7294 };
 }
 
-function calculateSettlements(expenses, participants) {
-  if (!participants.length || !expenses.length) {
+function calculateSettlements(expenses, participants, payments = []) {
+  if (!participants.length) {
     return { balances: [], transfers: [] };
   }
 
@@ -122,11 +122,23 @@ function calculateSettlements(expenses, participants) {
     });
   });
 
+  const settledPaidMap = { ...paidMap };
+  payments.forEach((pay) => {
+    const amt = Number(pay.amount || 0);
+    if (!amt) return;
+    if (pay.from_person in settledPaidMap) {
+      settledPaidMap[pay.from_person] += amt;
+    }
+    if (pay.to_person in settledPaidMap) {
+      settledPaidMap[pay.to_person] -= amt;
+    }
+  });
+
   const balances = participants.map((person) => {
     const paid = paidMap[person] || 0;
     const owed = owedMap[person] || 0;
-    const net = Number((paid - owed).toFixed(2));
-    return { person, paid, owed, net };
+    const settledNet = Number(((settledPaidMap[person] || 0) - owed).toFixed(2));
+    return { person, paid, owed, net: settledNet };
   });
 
   const debtors = balances
@@ -415,6 +427,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('itinerary');
   const [itinerary, setItinerary] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [settlementPayments, setSettlementPayments] = useState([]);
   const [personalExpenses, setPersonalExpenses] = useState([]);
   const [packing, setPacking] = useState([]);
   const [documents, setDocuments] = useState([]);
@@ -610,9 +623,10 @@ export default function App() {
     setLoadingData(true);
     setErrorMsg('');
 
-    const [itinRes, expRes, pExpRes, packRes, docsRes, chkRes, stRes, profRes] = await Promise.all([
+    const [itinRes, expRes, payRes, pExpRes, packRes, docsRes, chkRes, stRes, profRes] = await Promise.all([
       supabase.from('itinerary').select('*').order('day_number', { ascending: true }).order('id', { ascending: true }),
       supabase.from('expenses').select('*').order('id', { ascending: false }),
+      supabase.from('settlement_payments').select('*').order('id', { ascending: false }),
       supabase.from('personal_expenses').select('*').eq('user_id', session.user.id).order('id', { ascending: false }),
       supabase.from('packing_items').select('*').eq('user_id', session.user.id).order('id', { ascending: true }),
       supabase.from('trip_documents').select('*').order('id', { ascending: false }),
@@ -624,6 +638,7 @@ export default function App() {
     const firstErr =
       itinRes.error ||
       expRes.error ||
+      payRes.error ||
       pExpRes.error ||
       packRes.error ||
       docsRes.error ||
@@ -635,6 +650,7 @@ export default function App() {
     } else {
       setItinerary(itinRes.data || []);
       setExpenses(expRes.data || []);
+      setSettlementPayments(payRes.data || []);
       setPersonalExpenses(pExpRes.data || []);
       setPacking(packRes.data || []);
       setDocuments(docsRes.data || []);
@@ -739,6 +755,7 @@ export default function App() {
     setProfile(null);
     setItinerary([]);
     setExpenses([]);
+    setSettlementPayments([]);
     setPersonalExpenses([]);
     setPacking([]);
     setDocuments([]);
@@ -960,7 +977,7 @@ export default function App() {
     setItinerary((prev) => prev.filter((row) => row.id !== id));
   }
 
-  // Gastos comunes
+  // Gastos comunes y liquidación de deudas
   function toggleSplitPerson(person) {
     setSplitSelected((prev) => {
       if (prev.includes(person)) {
@@ -1025,6 +1042,39 @@ export default function App() {
       return;
     }
     setExpenses((prev) => prev.filter((row) => row.id !== id));
+  }
+
+  async function markTransferAsPaid(transfer) {
+    if (!transfer || !session?.user) return;
+    setErrorMsg('');
+
+    const { data, error } = await supabase
+      .from('settlement_payments')
+      .insert([{
+        from_person: transfer.from,
+        to_person: transfer.to,
+        amount: Number(transfer.amount),
+        paid_by_user_id: session.user.id,
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+
+    setSettlementPayments((prev) => [data, ...prev]);
+  }
+
+  async function undoSettlementPayment(paymentId) {
+    setErrorMsg('');
+    const { error } = await supabase.from('settlement_payments').delete().eq('id', paymentId);
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setSettlementPayments((prev) => prev.filter((p) => p.id !== paymentId));
   }
 
   // Gastos individuales privados
@@ -1253,17 +1303,23 @@ export default function App() {
     [personalExpenses]
   );
 
-  const settlements = useMemo(
-    () => calculateSettlements(expenses, participantNames),
+  // Parte grupal y presupuesto se basan en gastos reales (sin borrar gastos al saldar deudas)
+  const rawExpenseStats = useMemo(
+    () => calculateSettlements(expenses, participantNames, []),
     [expenses, participantNames]
+  );
+
+  const settlements = useMemo(
+    () => calculateSettlements(expenses, participantNames, settlementPayments),
+    [expenses, participantNames, settlementPayments]
   );
 
   const myGroupShare = useMemo(() => {
     const myName = (profile?.display_name || profile?.email || '').trim();
     if (!myName) return 0;
-    const found = settlements.balances.find((b) => b.person === myName);
+    const found = rawExpenseStats.balances.find((b) => b.person === myName);
     return found ? found.owed : 0;
-  }, [settlements, profile]);
+  }, [rawExpenseStats, profile]);
 
   const myTripBudget = useMemo(() => {
     const val = parseFloat(budgetInput);
@@ -1857,7 +1913,7 @@ export default function App() {
           <section className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-3">
-                <h3 className="text-base font-bold text-stone-900">Quién ha pagado y balance de cada uno</h3>
+                <h3 className="text-base font-bold text-stone-900">Quién ha pagado y balance pendiente</h3>
                 <div className="space-y-2">
                   {settlements.balances.map((b) => (
                     <div
@@ -1886,25 +1942,62 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-3">
-                <h3 className="text-base font-bold text-stone-900">Quién tiene que darle qué a quién</h3>
-                {settlements.transfers.length === 0 ? (
-                  <p className="text-sm text-stone-500">
-                    Añade gastos comunes indicando quién pagó para calcular las cuentas pendientes.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {settlements.transfers.map((t, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-center justify-between text-sm bg-rose-50/70 border border-rose-200/70 rounded-2xl px-4 py-3"
-                      >
-                        <span className="text-stone-800">
-                          <strong>{t.from}</strong> tiene que darle a <strong>{t.to}</strong>
-                        </span>
-                        <span className="font-bold text-rose-800">{t.amount.toFixed(2)} €</span>
-                      </div>
-                    ))}
+              <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4">
+                <div className="space-y-2">
+                  <h3 className="text-base font-bold text-stone-900">Quién tiene que darle qué a quién</h3>
+                  {settlements.transfers.length === 0 ? (
+                    <p className="text-sm text-stone-500">
+                      No hay deudas pendientes entre los miembros.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {settlements.transfers.map((t, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-wrap items-center justify-between gap-2 text-sm bg-rose-50/70 border border-rose-200/70 rounded-2xl px-4 py-3"
+                        >
+                          <span className="text-stone-800">
+                            <strong>{t.from}</strong> tiene que darle a <strong>{t.to}</strong>{' '}
+                            <strong className="text-rose-800">{t.amount.toFixed(2)} €</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => markTransferAsPaid(t)}
+                            className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5"
+                          >
+                            Marcar pagado
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {settlementPayments.length > 0 && (
+                  <div className="pt-3 border-t border-stone-100 space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                      Pagos de deuda ya saldados (no borran el gasto)
+                    </h4>
+                    <div className="space-y-1.5">
+                      {settlementPayments.map((pay) => (
+                        <div
+                          key={pay.id}
+                          className="flex items-center justify-between text-xs bg-emerald-50/60 border border-emerald-200/60 rounded-xl px-3.5 py-2"
+                        >
+                          <span className="text-stone-700">
+                            <strong>{pay.from_person}</strong> pagó <strong>{Number(pay.amount).toFixed(2)} €</strong> a{' '}
+                            <strong>{pay.to_person}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => undoSettlementPayment(pay.id)}
+                            className="text-stone-500 hover:text-rose-700 underline"
+                          >
+                            Deshacer
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
