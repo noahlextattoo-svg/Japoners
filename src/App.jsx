@@ -21,25 +21,23 @@ const CITY_COORDS = {
 };
 
 const TIMEZONE_PRESETS = [
-  { label: 'España (Madrid)', tz: 'Europe/Madrid' },
-  { label: 'Laponia / Finlandia (Helsinki)', tz: 'Europe/Helsinki' },
-  { label: 'Noruega (Oslo / Tromsø)', tz: 'Europe/Oslo' },
-  { label: 'Japón (Tokio)', tz: 'Asia/Tokyo' },
-  { label: 'Reino Unido (Londres)', tz: 'Europe/London' },
-  { label: 'Nueva York (EST)', tz: 'America/New_York' },
+  { label: 'Laponia / Finlandia', short: 'Helsinki', tz: 'Europe/Helsinki' },
+  { label: 'España (Madrid)', short: 'Madrid', tz: 'Europe/Madrid' },
+  { label: 'Noruega (Oslo)', short: 'Oslo', tz: 'Europe/Oslo' },
+  { label: 'Japón (Tokio)', short: 'Tokio', tz: 'Asia/Tokyo' },
+  { label: 'Reino Unido (Londres)', short: 'Londres', tz: 'Europe/London' },
+  { label: 'Nueva York (EST)', short: 'N. York', tz: 'America/New_York' },
 ];
 
-function formatTimeInZone(date, tz) {
+function formatShortTimeInZone(date, tz) {
   try {
     return new Intl.DateTimeFormat('es-ES', {
       timeZone: tz,
-      weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
     }).format(date);
   } catch {
-    return 'Zona horaria no válida';
+    return '--:--';
   }
 }
 
@@ -432,11 +430,9 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSavedMsg, setProfileSavedMsg] = useState('');
 
-  // Reloj y cambio horario (tu ciudad vs ciudad destino)
+  // Reloj y cambio horario compacto en tarjeta superior
   const [nowTick, setNowTick] = useState(() => new Date());
-  const [homeLabel, setHomeLabel] = useState('Mi ciudad (España)');
-  const [homeTz, setHomeTz] = useState('Europe/Madrid');
-  const [destLabel, setDestLabel] = useState('Destino (Laponia)');
+  const [homeTz] = useState('Europe/Madrid');
   const [destTz, setDestTz] = useState('Europe/Helsinki');
 
   // Pin buscado en el mapa
@@ -492,13 +488,12 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  const diffHoursText = useMemo(() => {
+  const diffBadgeText = useMemo(() => {
     const homeOffset = getZoneOffsetMinutes(nowTick, homeTz);
     const destOffset = getZoneOffsetMinutes(nowTick, destTz);
     const diffHours = (destOffset - homeOffset) / 60;
-    if (diffHours === 0) return 'Misma hora (0h)';
-    const sign = diffHours > 0 ? '+' : '';
-    return `${sign}${diffHours}h respecto a tu ciudad`;
+    if (diffHours === 0) return '0h';
+    return `${diffHours > 0 ? '+' : ''}${diffHours}h`;
   }, [nowTick, homeTz, destTz]);
 
   const isAdmin = useMemo(() => {
@@ -1523,72 +1518,32 @@ export default function App() {
               <span className="text-[10px] uppercase tracking-wider text-stone-400 block">Mi maleta</span>
               <span className="text-base font-bold text-emerald-700">{packedPercentage}%</span>
             </div>
+
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-stone-400">Hora destino</span>
+                <span className="text-[10px] font-bold text-rose-700">{diffBadgeText}</span>
+              </div>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="text-base font-bold text-stone-900">
+                  {formatShortTimeInZone(nowTick, destTz)}
+                </span>
+                <select
+                  aria-label="Zona horaria de destino"
+                  value={destTz}
+                  onChange={(e) => setDestTz(e.target.value)}
+                  className="text-[11px] bg-white border border-stone-200 rounded-lg px-1.5 py-0.5 text-stone-700 focus:outline-none focus:border-rose-700"
+                >
+                  {TIMEZONE_PRESETS.map((preset) => (
+                    <option key={preset.tz} value={preset.tz}>
+                      {preset.short}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
           </div>
         </header>
-
-        {/* Barra de cambio horario: tu ciudad vs destino */}
-        <section className="bg-white border border-stone-200/80 rounded-3xl p-5 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-700">
-              Cambio horario en directo
-            </h2>
-            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200/60">
-              {diffHoursText}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-[#FAF8F5] border border-stone-200/70 rounded-2xl p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <input
-                  type="text"
-                  value={homeLabel}
-                  onChange={(e) => setHomeLabel(e.target.value)}
-                  className="font-semibold text-sm text-stone-800 bg-transparent border-b border-transparent focus:border-stone-300 focus:outline-none"
-                />
-                <span className="text-lg font-bold text-stone-900">
-                  {formatTimeInZone(nowTick, homeTz)}
-                </span>
-              </div>
-              <select
-                value={homeTz}
-                onChange={(e) => setHomeTz(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-700"
-              >
-                {TIMEZONE_PRESETS.map((preset) => (
-                  <option key={preset.tz} value={preset.tz}>
-                    {preset.label} ({preset.tz})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="bg-[#FAF8F5] border border-stone-200/70 rounded-2xl p-4 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <input
-                  type="text"
-                  value={destLabel}
-                  onChange={(e) => setDestLabel(e.target.value)}
-                  className="font-semibold text-sm text-stone-800 bg-transparent border-b border-transparent focus:border-stone-300 focus:outline-none"
-                />
-                <span className="text-lg font-bold text-rose-700">
-                  {formatTimeInZone(nowTick, destTz)}
-                </span>
-              </div>
-              <select
-                value={destTz}
-                onChange={(e) => setDestTz(e.target.value)}
-                className="w-full rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-700"
-              >
-                {TIMEZONE_PRESETS.map((preset) => (
-                  <option key={preset.tz} value={preset.tz}>
-                    {preset.label} ({preset.tz})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </section>
 
         {errorMsg && (
           <div className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center justify-between gap-4">
