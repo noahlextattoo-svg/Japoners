@@ -1368,25 +1368,12 @@ export default function App() {
 
   const myName = (profile?.display_name || profile?.email || '').trim();
 
-  // Parte proporcional que te toca consumir en los gastos comunes
+  // Parte proporcional que te toca pagar en los gastos comunes
   const myGroupShare = useMemo(() => {
     if (!myName) return 0;
     const found = rawExpenseStats.balances.find((b) => b.person === myName);
     return found ? found.owed : 0;
   }, [rawExpenseStats, myName]);
-
-  // Solo el importe de la liquidación: si cobras (to_person === myName) suma (+amt); si pagas (from_person === myName) resta (-amt).
-  const myNetReimbursementEffect = useMemo(() => {
-    if (!myName) return 0;
-    let cashReceivedOrSent = 0;
-    settlementPayments.forEach((p) => {
-      const amt = Number(p.amount || 0);
-      if (!amt) return;
-      if (p.to_person === myName) cashReceivedOrSent += amt;
-      if (p.from_person === myName) cashReceivedOrSent -= amt;
-    });
-    return cashReceivedOrSent;
-  }, [settlementPayments, myName]);
 
   const myTripBudget = useMemo(() => {
     const val = parseFloat(budgetInput);
@@ -1395,7 +1382,7 @@ export default function App() {
   }, [budgetInput, profile]);
 
   const myTotalSpent = totalPersonalBudget + myGroupShare;
-  const myRemainingBudget = myTripBudget - myTotalSpent + myNetReimbursementEffect;
+  const myRemainingBudget = myTripBudget - myTotalSpent;
   const budgetUsedPercent = useMemo(() => {
     if (myTripBudget <= 0) return myTotalSpent > 0 ? 100 : 0;
     return Math.min(100, Math.max(0, (myTotalSpent / myTripBudget) * 100));
@@ -2202,7 +2189,7 @@ export default function App() {
                 <div>
                   <h2 className="text-lg font-bold text-stone-900">Mi presupuesto de viaje (privado)</h2>
                   <p className="text-sm text-stone-500">
-                    Suma tus compras individuales y tu parte proporcional de los gastos grupales, y ajusta reembolsos recibidos o enviados.
+                    Suma tus compras individuales y tu parte proporcional de los gastos grupales.
                   </p>
                 </div>
 
@@ -2234,10 +2221,7 @@ export default function App() {
                   <span>
                     Gastado: <strong className="text-stone-900">{myTotalSpent.toFixed(2)} €</strong>{' '}
                     <span className="text-xs text-stone-500">
-                      ({totalPersonalBudget.toFixed(2)} € personal + {myGroupShare.toFixed(2)} € parte grupal
-                      {myNetReimbursementEffect !== 0
-                        ? ` · ${myNetReimbursementEffect > 0 ? `+${myNetReimbursementEffect.toFixed(2)} € reembolsos recibidos` : `${myNetReimbursementEffect.toFixed(2)} € pagados de deuda`}`
-                        : ''})
+                      ({totalPersonalBudget.toFixed(2)} € personal + {myGroupShare.toFixed(2)} € parte grupal)
                     </span>
                   </span>
                   <span className={`font-bold ${myRemainingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
