@@ -246,6 +246,11 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Presupuesto personal del viaje
+  const [budgetInput, setBudgetInput] = useState('2500');
+  const [savingBudget, setSavingBudget] = useState(false);
+  const [budgetSavedMsg, setBudgetSavedMsg] = useState('');
+
   // Itinerario
   const [dayNumber, setDayNumber] = useState(1);
   const [timeSlot, setTimeSlot] = useState('');
@@ -318,6 +323,12 @@ export default function App() {
     }
   }, [participantNames, splitSelected.length]);
 
+  useEffect(() => {
+    if (profile && profile.trip_budget !== undefined && profile.trip_budget !== null) {
+      setBudgetInput(String(profile.trip_budget));
+    }
+  }, [profile]);
+
   async function ensureUserProfile(currentSession) {
     if (!currentSession?.user) {
       setProfile(null);
@@ -347,6 +358,7 @@ export default function App() {
         display_name: user.user_metadata?.display_name || user.email.split('@')[0],
         role: shouldBeAdmin ? 'admin' : 'member',
         status: shouldBeAdmin ? 'approved' : 'pending',
+        trip_budget: 2500,
       };
 
       const { data: inserted, error: insertErr } = await supabase
@@ -496,6 +508,30 @@ export default function App() {
     setPersonalExpenses([]);
     setPacking([]);
     setDocuments([]);
+  }
+
+  async function handleSaveBudget(e) {
+    e.preventDefault();
+    const numericBudget = parseFloat(budgetInput);
+    if (Number.isNaN(numericBudget) || numericBudget < 0 || !session?.user) return;
+
+    setSavingBudget(true);
+    setBudgetSavedMsg('');
+    const { data, error } = await supabase
+      .from('profiles')
+      .update({ trip_budget: numericBudget })
+      .eq('id', session.user.id)
+      .select()
+      .single();
+    setSavingBudget(false);
+
+    if (error) {
+      setErrorMsg(error.message);
+      return;
+    }
+    setProfile(data);
+    setBudgetSavedMsg('Presupuesto actualizado');
+    setTimeout(() => setBudgetSavedMsg(''), 2500);
   }
 
   async function updateMemberStatus(memberId, nextStatus, nextRole) {
@@ -919,6 +955,27 @@ export default function App() {
     [expenses, participantNames]
   );
 
+  // Parte de gastos grupales que le corresponde al usuario actual
+  const myGroupShare = useMemo(() => {
+    const myName = profile?.display_name || profile?.email;
+    if (!myName) return 0;
+    const found = settlements.balances.find((b) => b.person === myName);
+    return found ? found.owed : 0;
+  }, [settlements, profile]);
+
+  const myTripBudget = useMemo(() => {
+    const val = parseFloat(budgetInput);
+    if (!Number.isNaN(val) && val >= 0) return val;
+    return Number(profile?.trip_budget ?? 2500);
+  }, [budgetInput, profile]);
+
+  const myTotalSpent = totalPersonalBudget + myGroupShare;
+  const myRemainingBudget = myTripBudget - myTotalSpent;
+  const budgetUsedPercent = useMemo(() => {
+    if (myTripBudget <= 0) return myTotalSpent > 0 ? 100 : 0;
+    return Math.min(100, Math.max(0, (myTotalSpent / myTripBudget) * 100));
+  }, [myTripBudget, myTotalSpent]);
+
   const packedPercentage = useMemo(() => {
     if (!packing.length) return 0;
     const done = packing.filter((p) => p.packed).length;
@@ -1101,9 +1158,11 @@ export default function App() {
             </div>
 
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
-              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Mis gastos</span>
-              <span className="text-lg font-bold text-indigo-700">{totalPersonalBudget.toFixed(2)} €</span>
-              <span className="text-xs text-stone-500 block">privado</span>
+              <span className="text-[11px] uppercase tracking-wider text-stone-400 block">Me queda</span>
+              <span className={`text-lg font-bold ${myRemainingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                {myRemainingBudget.toFixed(2)} €
+              </span>
+              <span className="text-xs text-stone-500 block">de {myTripBudget.toFixed(0)} €</span>
             </div>
 
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-4 py-3">
@@ -1635,15 +1694,69 @@ export default function App() {
           </section>
         ) : activeTab === 'personal' ? (
           <section className="space-y-6">
-            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4">
-              <div>
-                <h2 className="text-lg font-bold text-stone-900">Mis gastos individuales (solo visibles para ti)</h2>
-                <p className="text-sm text-stone-500">
-                  Total personal: <strong className="text-indigo-700">{totalPersonalBudget.toFixed(2)} €</strong>. Nadie más del grupo puede ver esta lista.
-                </p>
+            {/* Barra de progreso del presupuesto personal del viaje */}
+            <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-bold text-stone-900">Mi presupuesto de viaje (privado)</h2>
+                  <p className="text-sm text-stone-500">
+                    Suma tus compras individuales y tu parte de los gastos grupales frente al presupuesto que te hayas marcado.
+                  </p>
+                </div>
+
+                <form onSubmit={handleSaveBudget} className="flex items-center gap-2">
+                  <label className="text-xs text-stone-500">Presupuesto (€):</label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    value={budgetInput}
+                    onChange={(e) => setBudgetInput(e.target.value)}
+                    className="w-28 rounded-xl border border-stone-300 px-3 py-1.5 text-sm font-semibold"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingBudget}
+                    className="rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-medium px-3.5 py-2"
+                  >
+                    {savingBudget ? 'Guardando...' : 'Guardar'}
+                  </button>
+                  {budgetSavedMsg && (
+                    <span className="text-xs font-medium text-emerald-700">{budgetSavedMsg}</span>
+                  )}
+                </form>
               </div>
 
-              <form onSubmit={addPersonalExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <span>
+                    Gastado: <strong className="text-stone-900">{myTotalSpent.toFixed(2)} €</strong>{' '}
+                    <span className="text-xs text-stone-500">
+                      ({totalPersonalBudget.toFixed(2)} € personal + {myGroupShare.toFixed(2)} € parte grupal)
+                    </span>
+                  </span>
+                  <span className={`font-bold ${myRemainingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                    {myRemainingBudget >= 0
+                      ? `Te quedan ${myRemainingBudget.toFixed(2)} € (${budgetUsedPercent.toFixed(1)}% usado)`
+                      : `Te has pasado ${Math.abs(myRemainingBudget).toFixed(2)} €`}
+                  </span>
+                </div>
+
+                <div className="w-full h-4 bg-stone-100 rounded-full overflow-hidden border border-stone-200/70">
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      myRemainingBudget < 0 || budgetUsedPercent >= 90
+                        ? 'bg-rose-600'
+                        : budgetUsedPercent >= 70
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-600'
+                    }`}
+                    style={{ width: `${budgetUsedPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <form onSubmit={addPersonalExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-stone-100">
                 <input
                   type="text"
                   value={pConcept}
@@ -1777,7 +1890,6 @@ export default function App() {
           </section>
         ) : activeTab === 'docs' ? (
           <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Checklist de documentos necesarios */}
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
               <div>
                 <h2 className="text-lg font-bold text-stone-900">Documentos que hacen falta</h2>
@@ -1854,7 +1966,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Subir archivos de billetes/reservas + comentarios */}
             <div className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
               <div>
                 <h2 className="text-lg font-bold text-stone-900">Subir billetes, reservas y comentarios</h2>
