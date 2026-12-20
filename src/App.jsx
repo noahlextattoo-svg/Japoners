@@ -807,6 +807,31 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     }
   }
 
+  async function handleUpdatePassword(e) {
+  e.preventDefault();
+  setAuthMessage('');
+  setErrorMsg('');
+
+  if (newPasswordInput.length < 6) {
+    setAuthMessage('La nueva contraseña debe tener al menos 6 caracteres.');
+    return;
+  }
+  if (newPasswordInput !== confirmPasswordInput) {
+    setAuthMessage('Las contraseñas no coinciden.');
+    return;
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: newPasswordInput });
+  if (error) {
+    setAuthMessage(error.message);
+    return;
+  }
+
+  setNewPasswordInput('');
+  setConfirmPasswordInput('');
+  setRecoveryMode(false);
+  setAuthMessage('Contraseña actualizada correctamente.');
+}
   async function handleLogout() {
     await supabase.auth.signOut();
     setProfile(null);
