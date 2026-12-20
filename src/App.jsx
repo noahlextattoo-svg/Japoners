@@ -482,6 +482,8 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
   // Cambio de moneda (unidades por 1 EUR, ej. 1 EUR = 165 JPY)
   const [selectedCurrency, setSelectedCurrency] = useState('EUR');
   const [ratePerEur, setRatePerEur] = useState('1');
+  const [quickYen, setQuickYen] = useState('');
+  
   
   // Itinerario
   const [dayNumber, setDayNumber] = useState(1);
