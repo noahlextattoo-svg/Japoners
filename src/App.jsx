@@ -1720,7 +1720,7 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
                 </select>
               </div>
             </div>
-                            </select>
+  
               </div>
             </div>
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2">
@@ -1747,7 +1747,6 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
           </div>
         </header>
 
-          </div>
         </header>
 
         {errorMsg && (
