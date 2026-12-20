@@ -1529,11 +1529,41 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
   }
 
 if (!session || recoveryMode)
-  {recoveryMode ? (
-  /* PEGA AQUÍ EL <form onSubmit={handleUpdatePassword}> ... </form> */
-) : (
-  /* Tu formulario de login normal de siempre */
-)}
+{recoveryMode ? (
+        <form
+          onSubmit={handleUpdatePassword}
+          className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
+        >
+          <h3 className="text-sm font-bold text-stone-900">Crear nueva contraseña</h3>
+          <input
+            type="password"
+            value={newPasswordInput}
+            onChange={(e) => setNewPasswordInput(e.target.value)}
+            placeholder="Nueva contraseña (mín. 6 caracteres)"
+            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
+          />
+          <input
+            type="password"
+            value={confirmPasswordInput}
+            onChange={(e) => setConfirmPasswordInput(e.target.value)}
+            placeholder="Repite la nueva contraseña"
+            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
+          />
+          {authMessage && (
+            <p className="text-xs font-medium text-emerald-700">{authMessage}</p>
+          )}
+          <button
+            type="submit"
+            className="w-full rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800"
+          >
+            Guardar contraseña
+          </button>
+        </form>
+      ) : (
+  <form onSubmit={handleAuthSubmit} ...>
+          {/* aquí dentro va tu login de siempre */}
+        </form>
+      )}
       <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-8 shadow-sm space-y-6">
           <div className="space-y-1">
