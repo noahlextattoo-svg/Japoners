@@ -2874,6 +2874,7 @@ if (!session || recoveryMode)
                 <p className="text-xs font-semibold text-emerald-700">{profileSavedMsg}</p>
               )}
             </form>
+            <form onSubmit={handleUpdatePassword}> ... </form>
           </section>
         ) : (
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
