@@ -1698,6 +1698,7 @@ if (!session || recoveryMode)
           </form>
         </div>
       </div>
+  );
   }
 
   if (!isAuthorized) {
@@ -3072,3 +3073,4 @@ if (!session || recoveryMode)
       </nav>
     </div>
   );
+}
