@@ -847,6 +847,33 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     setDocuments([]);
   }
 
+  const handleChangePasswordInProfile = async (e) => {
+  e.preventDefault();
+  setProfilePasswordMsg('');
+
+  if (profilePassword.length < 6) {
+    setProfilePasswordMsg('La contraseña debe tener al menos 6 caracteres.');
+    return;
+  }
+  if (profilePassword !== profilePasswordConfirm) {
+    setProfilePasswordMsg('Las contraseñas no coinciden.');
+    return;
+  }
+
+  setUpdatingPassword(true);
+  const { error } = await supabase.auth.updateUser({ password: profilePassword });
+  setUpdatingPassword(false);
+
+  if (error) {
+    setProfilePasswordMsg(error.message || 'No se pudo actualizar la contraseña.');
+    return;
+  }
+
+  setProfilePassword('');
+  setProfilePasswordConfirm('');
+  setProfilePasswordMsg('Contraseña actualizada correctamente.');
+}
+
   async function handleSaveProfile(e) {
     e.preventDefault();
     if (!session?.user) return;
