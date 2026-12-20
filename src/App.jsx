@@ -1560,9 +1560,39 @@ if (!session || recoveryMode)
           </button>
         </form>
       ) : (
-  <form onSubmit={handleAuthSubmit} ...>
-          {/* aquí dentro va tu login de siempre */}
-        </form>
+ <form onSubmit={handleLogin} className="space-y-3">
+         <input
+           type="email"
+           value={emailInput}
+           onChange={(e) => setEmailInput(e.target.value)}
+           placeholder="Correo electrónico"
+           className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+         />
+         <input
+           type="password"
+           value={passwordInput}
+           onChange={(e) => setPasswordInput(e.target.value)}
+           placeholder="Contraseña"
+           className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
+         />
+         {authMessage && (
+           <p className="text-xs text-rose-700">{authMessage}</p>
+         )}
+         <button
+           type="submit"
+           className="w-full rounded-xl bg-stone-900 text-white text-sm font-medium py-2.5"
+         >
+           {authMode === 'signup' ? 'Crear cuenta' : 'Entrar'}
+         </button>
+         <button
+           type="button"
+           onClick={handleForgotPassword}
+           disabled={resettingPassword}
+           className="w-full text-xs text-stone-600 underline py-1"
+         >
+           {resettingPassword ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
+         </button>
+       </form>
       )}
       <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-8 shadow-sm space-y-6">
