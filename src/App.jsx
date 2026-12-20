@@ -1528,72 +1528,8 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     );
   }
 
-if (!session || recoveryMode)
-{recoveryMode ? (
-        <form
-          onSubmit={handleUpdatePassword}
-          className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
-        >
-          <h3 className="text-sm font-bold text-stone-900">Crear nueva contraseña</h3>
-          <input
-            type="password"
-            value={newPasswordInput}
-            onChange={(e) => setNewPasswordInput(e.target.value)}
-            placeholder="Nueva contraseña (mín. 6 caracteres)"
-            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
-          />
-          <input
-            type="password"
-            value={confirmPasswordInput}
-            onChange={(e) => setConfirmPasswordInput(e.target.value)}
-            placeholder="Repite la nueva contraseña"
-            className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
-          />
-          {authMessage && (
-            <p className="text-xs font-medium text-emerald-700">{authMessage}</p>
-          )}
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800"
-          >
-            Guardar contraseña
-          </button>
-        </form>
-      ) : (
- <form onSubmit={handleLogin} className="space-y-3">
-         <input
-           type="email"
-           value={emailInput}
-           onChange={(e) => setEmailInput(e.target.value)}
-           placeholder="Correo electrónico"
-           className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
-         />
-         <input
-           type="password"
-           value={passwordInput}
-           onChange={(e) => setPasswordInput(e.target.value)}
-           placeholder="Contraseña"
-           className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm"
-         />
-         {authMessage && (
-           <p className="text-xs text-rose-700">{authMessage}</p>
-         )}
-         <button
-           type="submit"
-           className="w-full rounded-xl bg-stone-900 text-white text-sm font-medium py-2.5"
-         >
-           {authMode === 'signup' ? 'Crear cuenta' : 'Entrar'}
-         </button>
-         <button
-           type="button"
-           onClick={handleForgotPassword}
-           disabled={resettingPassword}
-           className="w-full text-xs text-stone-600 underline py-1"
-         >
-           {resettingPassword ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
-         </button>
-       </form>
-      )}
+if (!session || recoveryMode) {
+    return (
       <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-8 shadow-sm space-y-6">
           <div className="space-y-1">
@@ -1602,103 +1538,139 @@ if (!session || recoveryMode)
             </span>
             <h1 className="text-3xl font-bold tracking-tight text-stone-900">Diario de Viajes</h1>
             <p className="text-sm text-stone-500">
-              Inicia sesión con tu cuenta del grupo para organizar cualquier viaje.
+              {recoveryMode
+                ? 'Escribe tu nueva contraseña para recuperar el acceso.'
+                : 'Inicia sesión con tu cuenta del grupo para organizar cualquier viaje.'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-xl text-sm font-medium">
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('login');
-                setAuthMessage('');
-              }}
-              className={`py-2 rounded-lg transition ${
-                authMode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500'
-              }`}
+          {recoveryMode ? (
+            <form
+              onSubmit={handleUpdatePassword}
+              className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4"
             >
-              Iniciar sesión
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAuthMode('signup');
-                setAuthMessage('');
-              }}
-              className={`py-2 rounded-lg transition ${
-                authMode === 'signup' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500'
-              }`}
-            >
-              Crear cuenta
-            </button>
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="space-y-4">
-            {authMode === 'signup' && (
-              <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">Tu nombre</label>
-                <input
-                  type="text"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="Ej. Lolo"
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1">Correo electrónico</label>
-              <input
-                type="email"
-                required
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="tucorreo@ejemplo.com"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1">Contraseña</label>
+              <h3 className="text-sm font-bold text-stone-900">Crear nueva contraseña</h3>
               <input
                 type="password"
-                required={authMode === 'signup'}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="••••••••"
-                className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
+                value={newPasswordInput}
+                onChange={(e) => setNewPasswordInput(e.target.value)}
+                placeholder="Nueva contraseña (mín. 6 caracteres)"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
               />
-              {authMode === 'login' && (
-                <div className="flex justify-end mt-1.5">
-                  <button
-                    type="button"
-                    disabled={resettingPassword}
-                    onClick={handleForgotPassword}
-                    className="text-xs font-medium text-rose-700 hover:underline disabled:opacity-50"
-                  >
-                    {resettingPassword ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
-                  </button>
-                </div>
+              <input
+                type="password"
+                value={confirmPasswordInput}
+                onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                placeholder="Repite la nueva contraseña"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-900 focus:outline-none focus:border-rose-700"
+              />
+              {authMessage && (
+                <p className="text-xs font-medium text-emerald-700">{authMessage}</p>
               )}
-            </div>
-
-            {authMessage && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
-                {authMessage}
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800"
+              >
+                Guardar contraseña
+              </button>
+            </form>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 bg-stone-100 p-1 rounded-xl text-sm font-medium">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthMessage('');
+                  }}
+                  className={`py-2 rounded-lg transition ${
+                    authMode === 'login' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500'
+                  }`}
+                >
+                  Iniciar sesión
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setAuthMessage('');
+                  }}
+                  className={`py-2 rounded-lg transition ${
+                    authMode === 'signup' ? 'bg-white text-stone-900 shadow-xs' : 'text-stone-500'
+                  }`}
+                >
+                  Crear cuenta
+                </button>
               </div>
-            )}
 
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-medium py-2.5 text-sm transition"
-            >
-              {authMode === 'login' ? 'Entrar al viaje' : 'Solicitar acceso'}
-            </button>
-          </form>
+              <form onSubmit={handleAuthSubmit} className="space-y-4">
+                {authMode === 'signup' && (
+                  <div>
+                    <label className="block text-xs font-medium text-stone-600 mb-1">Tu nombre</label>
+                    <input
+                      type="text"
+                      value={nameInput}
+                      onChange={(e) => setNameInput(e.target.value)}
+                      placeholder="Ej. Lolo"
+                      className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">Correo electrónico</label>
+                  <input
+                    type="email"
+                    required
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="tucorreo@ejemplo.com"
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">Contraseña</label>
+                  <input
+                    type="password"
+                    required={authMode === 'signup'}
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-rose-700"
+                  />
+                  {authMode === 'login' && (
+                    <div className="flex justify-end mt-1.5">
+                      <button
+                        type="button"
+                        disabled={resettingPassword}
+                        onClick={handleForgotPassword}
+                        className="text-xs font-medium text-rose-700 hover:underline disabled:opacity-50"
+                      >
+                        {resettingPassword ? 'Enviando enlace...' : '¿Olvidaste tu contraseña?'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {authMessage && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                    {authMessage}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-medium py-2.5 text-sm transition"
+                >
+                  {authMode === 'login' ? 'Entrar al viaje' : 'Solicitar acceso'}
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </div>
-  );
+    );
   }
 
   if (!isAuthorized) {
