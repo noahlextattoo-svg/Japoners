@@ -1698,7 +1698,6 @@ if (!session || recoveryMode)
           </form>
         </div>
       </div>
-    );
   }
 
   if (!isAuthorized) {
