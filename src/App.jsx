@@ -2896,7 +2896,7 @@ if (!session || recoveryMode) {
               </div>
             </div>
           </section>
-        ) : activeTab === 'profile' ? (
+       ) : activeTab === 'profile' ? (
       <AuthPasswordBox supabase={supabase} mode="change" />
           <section className="max-w-xl mx-auto bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div className="flex items-center gap-4">
