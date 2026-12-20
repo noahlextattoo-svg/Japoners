@@ -1720,8 +1720,6 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
                 </select>
               </div>
             </div>
-            
-            </div>
             <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] uppercase tracking-wider text-stone-400">Cambio rápido</span>
