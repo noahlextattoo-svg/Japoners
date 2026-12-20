@@ -2896,83 +2896,85 @@ if (!session || recoveryMode) {
               </div>
             </div>
           </section>
-       ) : activeTab === 'profile' ? (
-      <AuthPasswordBox supabase={supabase} mode="change" />
-          <section className="max-w-xl mx-auto bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
-            <div className="flex items-center gap-4">
-              <AvatarBadge
-                name={profileNameInput || profile?.display_name || session.user.email}
-                avatarUrl={profileAvatarUrl}
-                size="lg"
-              />
-              <div>
-                <h2 className="text-xl font-bold text-stone-900">Mi perfil</h2>
-                <p className="text-xs text-stone-500">{session.user.email}</p>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">Nombre en el grupo</label>
-                <input
-                  type="text"
-                  required
-                  value={profileNameInput}
-                  onChange={(e) => setProfileNameInput(e.target.value)}
-                  placeholder="Tu nombre"
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+      ) : activeTab === 'profile' ? (
+          <>
+            <section className="max-w-xl mx-auto bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
+              <div className="flex items-center gap-4">
+                <AvatarBadge
+                  name={profileNameInput || profile?.display_name || session.user.email}
+                  avatarUrl={profileAvatarUrl}
+                  size="lg"
                 />
+                <div>
+                  <h2 className="text-xl font-bold text-stone-900">Mi perfil</h2>
+                  <p className="text-xs text-stone-500">{session.user.email}</p>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
-                  Subir foto de perfil
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
-                  className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs bg-[#FAF8F5]"
-                />
-              </div>
+              <form onSubmit={handleSaveProfile} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">Nombre en el grupo</label>
+                  <input
+                    type="text"
+                    required
+                    value={profileNameInput}
+                    onChange={(e) => setProfileNameInput(e.target.value)}
+                    placeholder="Tu nombre"
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
-                  O enlace de foto de perfil (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={profileAvatarUrl}
-                  onChange={(e) => setProfileAvatarUrl(e.target.value)}
-                  placeholder="https://..."
-                  className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
-                />
-              </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    Subir foto de perfil
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs bg-[#FAF8F5]"
+                  />
+                </div>
 
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-sm font-medium px-5 py-2.5"
-                >
-                  {savingProfile ? 'Guardando...' : 'Guardar perfil'}
-                </button>
+                <div>
+                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                    O enlace de foto de perfil (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={profileAvatarUrl}
+                    onChange={(e) => setProfileAvatarUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:outline-none focus:border-rose-700"
+                  />
+                </div>
 
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-4 py-2 text-xs font-medium text-stone-700"
-                >
-                  Cerrar sesión
-                </button>
-              </div>
+                <div className="flex items-center justify-between pt-2">
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white text-sm font-medium px-5 py-2.5"
+                  >
+                    {savingProfile ? 'Guardando...' : 'Guardar perfil'}
+                  </button>
 
-              {profileSavedMsg && (
-                <p className="text-xs font-semibold text-emerald-700">{profileSavedMsg}</p>
-              )}
-            </form>
-            <form onSubmit={handleUpdatePassword}> ... </form>
-          </section>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-4 py-2 text-xs font-medium text-stone-700"
+                  >
+                    Cerrar sesión
+                  </button>
+                </div>
+
+                {profileSavedMsg && (
+                  <p className="text-xs font-semibold text-emerald-700">{profileSavedMsg}</p>
+                )}
+              </form>
+
+              <AuthPasswordBox supabase={supabase} mode="change" />
+            </section>
+          </>
         ) : (
           <section className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-5">
             <div>
