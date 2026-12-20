@@ -3072,4 +3072,3 @@ if (!session || recoveryMode)
       </nav>
     </div>
   );
-}
