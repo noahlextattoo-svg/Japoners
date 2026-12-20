@@ -1720,6 +1720,33 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
                 </select>
               </div>
             </div>
+                            </select>
+              </div>
+            </div>
+            <div className="bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3.5 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] uppercase tracking-wider text-stone-400">Cambio rápido</span>
+                <span className="text-[10px] font-bold text-indigo-700">
+                  {quickYen && !Number.isNaN(Number(quickYen))
+                    ? `${(Number(quickYen) / (selectedCurrency === 'JPY' && Number(ratePerEur) > 0 ? Number(ratePerEur) : 165)).toFixed(2)} €`
+                    : '0.00 €'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 mt-0.5">
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  value={quickYen}
+                  onChange={(e) => setQuickYen(e.target.value)}
+                  placeholder="¥"
+                  className="w-20 text-sm font-bold bg-white border border-stone-200 rounded-lg px-2 py-0.5 text-stone-900 focus:outline-none focus:border-rose-700"
+                />
+                <span className="text-[11px] text-stone-500 font-semibold">JPY</span>
+              </div>
+            </div>
+          </div>
+        </header>
+
           </div>
         </header>
 
