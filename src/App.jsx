@@ -733,12 +733,16 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
       setAuthLoading(false);
     });
 
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
-      if (!mounted) return;
-      setSession(nextSession);
-      await ensureUserProfile(nextSession);
-      setAuthLoading(false);
-    });
+   const { data: authListener } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+  if (!mounted) return;
+  if (event === 'PASSWORD_RECOVERY') {
+    setRecoveryMode(true);
+    setAuthMessage('Introduce tu nueva contraseña para acceder.');
+  }
+  setSession(nextSession);
+  await ensureUserProfile(nextSession);
+  setAuthLoading(false);
+});
 
     return () => {
       mounted = false;
