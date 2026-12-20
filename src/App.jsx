@@ -1,3 +1,4 @@
+import AuthPasswordBox from './components/AuthPasswordBox.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabaseClient';
 
