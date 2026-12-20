@@ -446,6 +446,9 @@ export default function App() {
   const [nameInput, setNameInput] = useState('');
   const [authMessage, setAuthMessage] = useState('');
   const [resettingPassword, setResettingPassword] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+const [newPasswordInput, setNewPasswordInput] = useState('');
+const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
 
   const [activeTab, setActiveTab] = useState('itinerary');
   const [itinerary, setItinerary] = useState([]);
