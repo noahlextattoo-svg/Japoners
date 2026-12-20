@@ -1496,8 +1496,12 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
     );
   }
 
-  if (!session) {
-    return (
+if (!session || recoveryMode)
+  {recoveryMode ? (
+  /* PEGA AQUÍ EL <form onSubmit={handleUpdatePassword}> ... </form> */
+) : (
+  /* Tu formulario de login normal de siempre */
+)}
       <div className="min-h-screen bg-[#FAF8F5] text-stone-900 flex items-center justify-center p-6">
         <div className="w-full max-w-md bg-white border border-stone-200 rounded-3xl p-8 shadow-sm space-y-6">
           <div className="space-y-1">
