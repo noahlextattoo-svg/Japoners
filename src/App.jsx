@@ -2601,14 +2601,41 @@ if (!session || recoveryMode) {
             </div>
 
 
-            <div className="space-y-2.5">
-              {packing.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center justify-between gap-4"
-                >
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
+                        <div className="space-y-2.5">
+              {packing
+                .filter(
+                  (item) =>
+                    packingCategoryFilter === 'all' ||
+                    (item.category || 'Otros') === packingCategoryFilter
+                )
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className="bg-white border border-stone-200 rounded-2xl p-4 flex items-center justify-between gap-4"
+                  >
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(item.packed)}
+                        onChange={() => togglePacked(item)}
+                        className="h-4 w-4 accent-rose-700"
+                      />
+                      <span className={item.packed ? 'line-through text-stone-400' : 'text-stone-900 font-medium'}>
+                        {item.item_name}
+                      </span>
+                      <span className="text-xs text-stone-400">({item.category})</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => deletePackingItem(item.id)}
+                      className="text-xs text-rose-600 hover:underline"
+                    >
+                      Borrar
+                    </button>
+                  </div>
+                ))}
+            </div>
+
                       type="checkbox"
                       checked={Boolean(item.packed)}
                       onChange={() => togglePacked(item)}
