@@ -519,18 +519,6 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
   const [pNotes, setPNotes] = useState('');
 
   // Maleta individual
-  // Saca las categorías únicas que existen en la maleta
-const packingCategories = Array.from(
-  new Set(packingItems.map((item) => item.category || 'Otros'))
-);
-
-// Lista que se va a pintar según el botón pulsado
-const filteredPackingItems =
-  packingCategoryFilter === 'all'
-    ? packingItems
-    : packingItems.filter(
-        (item) => (item.category || 'Otros') === packingCategoryFilter
-      );
   
   const [packingCategoryFilter, setPackingCategoryFilter] = useState('all');
   const [itemName, setItemName] = useState('');
