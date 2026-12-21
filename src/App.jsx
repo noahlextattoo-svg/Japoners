@@ -2591,6 +2591,28 @@ if (!session || recoveryMode) {
               </button>
             </form>
 
+            <div className="flex flex-wrap gap-2 mt-4 mb-4">
+              {['all', 'Ropa', 'Electrónica', 'Documentación', 'Higiene', 'Otros'].map((cat) => {
+                const label = cat === 'all' ? 'Todas' : cat;
+                const active = packingCategoryFilter === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPackingCategoryFilter(cat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
+                      active
+                        ? 'bg-rose-700 text-white border-rose-700'
+                        : 'bg-white text-stone-600 border-stone-300 hover:bg-stone-50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+
+
             <div className="space-y-2.5">
               {packing.map((item) => (
                 <div
