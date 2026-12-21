@@ -519,6 +519,7 @@ const [destTz, setDestTz] = useState('Asia/Tokyo');
   const [pNotes, setPNotes] = useState('');
 
   // Maleta individual
+  const [packingCategoryFilter, setPackingCategoryFilter] = useState('all');
   const [itemName, setItemName] = useState('');
   const [packCategory, setPackCategory] = useState('Ropa');
 
