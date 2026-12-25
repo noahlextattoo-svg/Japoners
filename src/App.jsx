@@ -1990,23 +1990,6 @@ if (!session || recoveryMode) {
             })}
           </section>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={photoUrl}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                  placeholder="URL de foto de referencia (opcional, ej. https://...)"
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Notas, reservas, recomendaciones..."
-                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <input
                   type="text"
