@@ -1990,9 +1990,6 @@ if (!session || recoveryMode) {
             })}
           </section>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                <input
-                  type="text"
                   value={latInput}
                   onChange={(e) => setLatInput(e.target.value)}
                   placeholder="Latitud mapa (opcional)"
