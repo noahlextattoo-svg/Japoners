@@ -2460,29 +2460,9 @@ if (!session || recoveryMode) {
                       <span className={item.packed ? 'line-through text-stone-400' : 'text-stone-900 font-medium'}>
                         {item.item_name}
                       </span>
-                      <span className="text-xs text-stone-400">({item.category})</span>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => deletePackingItem(item.id)}
-                      className="text-xs text-rose-600 hover:underline"
-                    >
-                      Borrar
-                    </button>
-                  </div>
-                ))}
-            </div>
+                      </label>
 
-                      type="checkbox"
-                      checked={Boolean(item.packed)}
-                      onChange={() => togglePacked(item)}
-                      className="h-4 w-4 accent-rose-700"
-                    />
-                    <span className={item.packed ? 'line-through text-stone-400' : 'text-stone-900 font-medium'}>
-                      {item.item_name}
-                    </span>
-                    <span className="text-xs text-stone-400">({item.category})</span>
-                  </label>
+                      
                   <button
                     type="button"
                     onClick={() => deletePackingItem(item.id)}
