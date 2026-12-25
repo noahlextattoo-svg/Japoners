@@ -1747,7 +1747,7 @@ if (!session || recoveryMode) {
               className="text-left focus:outline-none"
               title="Editar perfil"
             >
-              <AvatarBadge
+                   <AvatarBadge
                 name={profile?.display_name || session.user.email}
                 avatarUrl={profile?.avatar_url}
                 size="lg"
@@ -1860,88 +1860,138 @@ if (!session || recoveryMode) {
             Sincronizando datos del viaje...
           </div>
         ) : activeTab === 'itinerary' ? (
-          <section className="space-y-6">
-            <form
-              onSubmit={addItineraryItem}
-              className="bg-white border border-stone-200 rounded-3xl p-6 shadow-xs space-y-4"
-            >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-stone-900">Añadir gasto común</h2>
+          <section className="space-y-5">
+            <div className="bg-white border border-stone-200 rounded-3xl p-4 space-y-3">
+              <h2 className="text-base font-bold text-stone-900">Nuevo día del itinerario</h2>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={newDayTitle}
+                  onChange={(e) => setNewDayTitle(e.target.value)}
+                  placeholder="Ej: Día 1, Día 2..."
+                  className="rounded-xl border border-stone-300 px-3 py-2 text-sm sm:w-36"
+                />
+                <input
+                  type="text"
+                  value={newDaySubtitle}
+                  onChange={(e) => setNewDaySubtitle(e.target.value)}
+                  placeholder="Resumen (ej: Centro y miradores)"
+                  className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddDay}
+                  className="rounded-xl bg-rose-700 text-white font-medium px-4 py-2 text-sm"
+                >
+                  + Añadir día
+                </button>
+              </div>
+            </div>
 
-                <div className="flex flex-wrap items-center gap-2 bg-[#FAF8F5] border border-stone-200/80 rounded-2xl px-3 py-1.5">
-                  <span className="text-xs text-stone-500 font-medium">Moneda:</span>
-                  <select
-                    aria-label="Moneda del gasto común"
-                    value={selectedCurrency}
-                    onChange={(e) => handleCurrencyChange(e.target.value)}
-                    className="text-xs font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1 text-stone-800"
-                  >
-                    {CURRENCY_OPTIONS.map((opt) => (
-                      <option key={opt.code} value={opt.code}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {selectedCurrency !== 'EUR' && (
-                    <div className="flex items-center gap-1.5 text-xs text-stone-600">
-                      <span>1 € =</span>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0.0001"
-                        value={ratePerEur}
-                        onChange={(e) => setRatePerEur(e.target.value)}
-                        className="w-24 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-900"
-                      />
-                      <span>{activeCurrencyMeta.symbol}</span>
+            {days.map((day, dayIndex) => {
+              const draft = stopInputs[day.id] || { time: '', place: '', note: '' };
+              return (
+                <div
+                  key={day.id}
+                  className="bg-white border border-stone-200 rounded-3xl p-5 space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-3">
+                    <div>
+                      <span className="text-xs font-semibold uppercase tracking-wide text-rose-700">
+                        Ruta · Día {dayIndex + 1}
+                      </span>
+                      <h3 className="text-lg font-bold text-stone-900">
+                        {day.title || `Día ${dayIndex + 1}`}
+                        {day.subtitle ? ` — ${day.subtitle}` : ''}
+                      </h3>
                     </div>
-                  )}
-                </div>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDay(day.id)}
+                      className="text-xs text-rose-600 hover:underline"
+                    >
+                      Borrar día
+                    </button>
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                <div>
-                  <label className="block text-xs text-stone-500 mb-1">Día</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={dayNumber}
-                    onChange={(e) => setDayNumber(e.target.value)}
-                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  />
+                  <ol className="relative border-l-2 border-rose-200 ml-3 space-y-3 pl-5">
+                    {day.stops.map((stop, idx) => (
+                      <li key={stop.id} className="relative bg-stone-50 rounded-2xl p-3 border border-stone-200/80">
+                        <span className="absolute -left-[29px] top-3.5 h-5 w-5 rounded-full bg-rose-700 text-white text-[11px] font-bold flex items-center justify-center">
+                          {idx + 1}
+                        </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="text-xs font-medium text-stone-500">
+                              {stop.time ? `${stop.time} · ` : ''}Parada {idx + 1}
+                            </div>
+                            <div className="text-sm font-semibold text-stone-900">{stop.place}</div>
+                            {stop.note && <div className="text-xs text-stone-600 mt-0.5">{stop.note}</div>}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveStop(day.id, idx, -1)}
+                              disabled={idx === 0}
+                              className="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white disabled:opacity-30"
+                              aria-label="Subir"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveStop(day.id, idx, 1)}
+                              disabled={idx === day.stops.length - 1}
+                              className="px-2 py-1 text-xs rounded-lg border border-stone-300 bg-white disabled:opacity-30"
+                              aria-label="Bajar"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteStop(day.id, stop.id)}
+                              className="px-2 py-1 text-xs text-rose-600 hover:underline"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                    {day.stops.length === 0 && (
+                      <p className="text-xs text-stone-400 italic">Aún no hay sitios en este día.</p>
+                    )}
+                  </ol>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1">
+                    <input
+                      type="time"
+                      value={draft.time}
+                      onChange={(e) => updateStopDraft(day.id, 'time', e.target.value)}
+                      className="sm:col-span-3 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={draft.place}
+                      onChange={(e) => updateStopDraft(day.id, 'place', e.target.value)}
+                      placeholder="Añadir sitio a este día..."
+                      className="sm:col-span-6 rounded-xl border border-stone-300 px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddStop(day.id)}
+                      className="sm:col-span-3 rounded-xl bg-stone-800 text-white font-medium px-3 py-2 text-sm"
+                    >
+                      + Sitio
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs text-stone-500 mb-1">Hora (opcional)</label>
-                  <input
-                    type="text"
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value)}
-                    placeholder="09:30"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-stone-500 mb-1">Ciudad *</label>
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Ej. Rovaniemi o Kioto"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="lg:col-span-2">
-                  <label className="block text-xs text-stone-500 mb-1">Actividad / visita *</label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Ej. Aurora boreales o Fushimi Inari"
-                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
+              );
+            })}
+          </section>
+
+          
+
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <input
